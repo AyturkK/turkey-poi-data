@@ -1,0 +1,16 @@
+.vscode/
+
+data/raw/
+data/processed/
+data/state/
+data/logs/
+.venv/
+.env
+__pycache__/
+*.py[cod]
+
+*.egg-info/
+
+_scratch/
+
+temp/

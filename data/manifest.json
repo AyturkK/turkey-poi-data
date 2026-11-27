@@ -1,0 +1,66 @@
+{
+  "source": "OpenStreetMap via Geofabrik",
+  "url": "https://download.geofabrik.de/europe/turkey-latest.osm.pbf",
+  "file_modified_at_utc": "2026-11-23T19:37:57.766654+00:00",
+  "raw_file": "data/raw/turkey-latest.osm.pbf",
+  "raw_bytes": 654523828,
+  "sha256": "1aa8f54ef194857f1dd0fd3c4be0b7869998c99a9656e4f29e50072883019696",
+  "license": "ODbL-1.0",
+  "downloaded_at_utc": "2026-11-23T19:37:57.766654+00:00",
+  "poi_csv": "data/processed/poi.csv",
+  "poi_rows": 736469,
+  "exported_at_utc": "2026-11-25T18:52:14.697043+00:00",
+  "poi_keys": [
+    "amenity",
+    "shop",
+    "tourism",
+    "leisure",
+    "office",
+    "craft",
+    "historic",
+    "healthcare",
+    "education",
+    "public_transport",
+    "railway",
+    "aeroway",
+    "sport",
+    "emergency",
+    "military",
+    "club",
+    "man_made",
+    "natural"
+  ],
+  "poi_geometry": "data/processed/poi_geometry.geojsonl.gz",
+  "poi_geometry_rows": 314376,
+  "poi_geometry_errors": 1,
+  "poi_geometry_error_samples": [
+    {
+      "source_record_id": "way/1452652186",
+      "error": "invalid area (area_id=2905304372)"
+    }
+  ],
+  "natural_poi_policy": {
+    "include_named_features": true,
+    "include_unnamed_values": [
+      "bay",
+      "beach",
+      "cape",
+      "cave_entrance",
+      "cliff",
+      "dune",
+      "geyser",
+      "glacier",
+      "hot_spring",
+      "island",
+      "peak",
+      "peninsula",
+      "reef",
+      "ridge",
+      "saddle",
+      "spring",
+      "valley",
+      "volcano",
+      "waterfall"
+    ]
+  }
+}
