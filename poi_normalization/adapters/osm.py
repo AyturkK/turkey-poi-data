@@ -1,4 +1,4 @@
-"""Normalizer adapter for OpenStreetMap PBF captures."""
+"""Normalizer adapter for OpenStreetMap captures."""
 
 from __future__ import annotations
 
@@ -52,6 +52,7 @@ AREA_KEYS = {
 }
 
 LINEAR_NATURAL_VALUES = {"coastline", "cliff", "ridge"}
+
 LINEAR_HIGHWAY_VALUES = {
     "motorway",
     "trunk",
@@ -76,25 +77,59 @@ class OSMNormalizer:
 
         raw_path = capture.raw_path.resolve(strict=True)
 
-        print(f"OSM file path: {raw_path}")
-        print(f"File exists: {raw_path.is_file()}")
-        print(f"File size: {raw_path.stat().st_size:,} bytes")
-
         retrieved_at = datetime.fromisoformat(
             capture.retrieved_at_utc.replace("Z", "+00:00")
         )
 
-        processor = osmium.FileProcessor(str(raw_path)).with_locations()
+        processor = osmium.FileProcessor(str(raw_path)).with_locations().with_areas()
+
+        pending_relations: dict[str, NormalizedRecord] = {}
+        processed_area_relations: set[str] = set()
 
         for obj in processor:
+            is_relation_area = obj.is_area() and not obj.from_way()
+
+            if is_relation_area:
+                relation_id = f"relation/{obj.orig_id()}"
+
+                record = self._normalize_object(
+                    obj=obj,
+                    capture=capture,
+                    retrieved_at=retrieved_at,
+                )
+
+                pending_relations.pop(relation_id, None)
+                processed_area_relations.add(relation_id)
+
+                if record is not None:
+                    yield record
+
+                continue
+
             record = self._normalize_object(
                 obj=obj,
                 capture=capture,
                 retrieved_at=retrieved_at,
             )
 
-            if record is not None:
-                yield record
+            if record is None:
+                continue
+
+            if obj.is_relation():
+                relation_id = f"relation/{obj.id}"
+                tags = {tag.k: tag.v for tag in obj.tags}
+
+                if tags.get("type") == "multipolygon":
+                    if relation_id not in processed_area_relations:
+                        pending_relations[relation_id] = record
+
+                    continue
+
+            yield record
+
+        # Preserve multipolygon relations for which PyOsmium
+        # could not construct an Area.
+        yield from pending_relations.values()
 
     def _normalize_object(
         self,
@@ -102,9 +137,29 @@ class OSMNormalizer:
         capture: CaptureResult,
         retrieved_at: datetime,
     ) -> NormalizedRecord | None:
-        object_type = obj.__class__.__name__.lower()
+        is_area = obj.is_area()
 
-        if object_type not in {"node", "way", "relation"}:
+        if is_area:
+            # Closed ways are already handled as regular Way objects.
+            if obj.from_way():
+                return None
+
+            object_type = "relation"
+            source_record_id = f"relation/{obj.orig_id()}"
+
+        elif obj.is_node():
+            object_type = "node"
+            source_record_id = f"node/{obj.id}"
+
+        elif obj.is_way():
+            object_type = "way"
+            source_record_id = f"way/{obj.id}"
+
+        elif obj.is_relation():
+            object_type = "relation"
+            source_record_id = f"relation/{obj.id}"
+
+        else:
             return None
 
         tags = {tag.k: tag.v for tag in obj.tags}
@@ -113,12 +168,17 @@ class OSMNormalizer:
         address = self._map_address(tags)
         contacts = self._map_contacts(tags)
         categories = self._map_categories(tags)
-        geometry = self._map_geometry(obj, object_type, tags)
+
+        geometry = (
+            self._map_area_geometry(obj)
+            if is_area
+            else self._map_geometry(obj, object_type, tags)
+        )
 
         return NormalizedRecord(
             source_id=capture.source_id,
             capture_id=capture.capture_id,
-            source_record_id=f"{object_type}/{obj.id}",
+            source_record_id=source_record_id,
             source_record_type=object_type,
             names=names,
             address=address,
@@ -146,12 +206,20 @@ class OSMNormalizer:
                 }[key]
 
                 for name in value.split(";"):
-                    names.append(POIName(value=name.strip(), name_type=name_type))
+                    name = name.strip()
+
+                    if name:
+                        names.append(POIName(value=name, name_type=name_type))
 
             elif key.startswith("name:"):
                 language = key.split(":", 1)[1]
+
                 names.append(
-                    POIName(value=value, language=language, name_type="localized")
+                    POIName(
+                        value=value,
+                        language=language,
+                        name_type="localized",
+                    )
                 )
 
         return names
@@ -192,7 +260,12 @@ class OSMNormalizer:
             value = tags.get(key) or tags.get(f"contact:{key}")
 
             if value:
-                contacts.append(ContactPoint(contact_type=contact_type, value=value))
+                contacts.append(
+                    ContactPoint(
+                        contact_type=contact_type,
+                        value=value,
+                    )
+                )
 
         social_fields = {
             "instagram": "instagram",
@@ -223,7 +296,7 @@ class OSMNormalizer:
                 label=tags[key],
                 path=[key, tags[key]],
             )
-            for key in CATEGORY_KEYS
+            for key in sorted(CATEGORY_KEYS)
             if tags.get(key)
         ]
 
@@ -255,6 +328,7 @@ class OSMNormalizer:
                 return None
 
             is_closed = coordinates[0] == coordinates[-1]
+
             is_area = tags.get("area") == "yes" or (
                 tags.get("area") != "no"
                 and any(tags.get(key) for key in AREA_KEYS)
@@ -276,5 +350,52 @@ class OSMNormalizer:
                 coordinates=coordinates,
             )
 
-        # Relation geometries are not assembled in this first version.
         return None
+
+    @staticmethod
+    def _map_area_geometry(area: Any) -> Geometry | None:
+        polygons = []
+
+        for outer in area.outer_rings():
+            outer_coordinates = []
+
+            for node in outer:
+                if not node.location.valid():
+                    return None
+
+                outer_coordinates.append([node.lon, node.lat])
+
+            if len(outer_coordinates) < 4:
+                return None
+
+            rings = [outer_coordinates]
+
+            for inner in area.inner_rings(outer):
+                inner_coordinates = []
+
+                for node in inner:
+                    if not node.location.valid():
+                        return None
+
+                    inner_coordinates.append([node.lon, node.lat])
+
+                if len(inner_coordinates) < 4:
+                    return None
+
+                rings.append(inner_coordinates)
+
+            polygons.append(rings)
+
+        if not polygons:
+            return None
+
+        if len(polygons) == 1:
+            return Geometry(
+                type="Polygon",
+                coordinates=polygons[0],
+            )
+
+        return Geometry(
+            type="MultiPolygon",
+            coordinates=polygons,
+        )
