@@ -30,7 +30,7 @@ def test_maps_overture_names_primary_common_and_rules():
     )
 
     assert len(names) == 5
-    assert any(n.value == "No22 Residence" and n.name_type == "official" for n in names)
+    assert any(n.value == "No22 Residence" and n.name_type == "primary" for n in names)
     assert any(
         n.value == "No22 Rezidans" and n.language == "tr" and n.name_type == "localized"
         for n in names
@@ -68,11 +68,22 @@ def test_maps_overture_address_without_forcing_ambiguous_admin_fields():
 def test_returns_none_when_only_ambiguous_or_empty_address_fields_exist():
     assert OvertureNormalizer._map_address(None) is None
     assert OvertureNormalizer._map_address([]) is None
-    assert (
-        OvertureNormalizer._map_address(
-            [{"region": "TR-35", "locality": "Çeşme", "country": None}]
-        )
-        is None
+    address = OvertureNormalizer._map_address(
+        [{"region": "TR-35", "locality": "Çeşme", "country": None}]
+    )
+
+    assert address is not None
+    assert len(address.components) == 2
+    assert address.province is None
+    assert address.district is None
+
+    assert any(
+        component.source_field == "region" and component.value == "TR-35"
+        for component in address.components
+    )
+    assert any(
+        component.source_field == "locality" and component.value == "Çeşme"
+        for component in address.components
     )
 
 
@@ -321,6 +332,15 @@ def test_normalizes_overture_parquet_file(tmp_path: Path):
     assert first.address.formatted == "43. Sokak 12B"
     assert first.address.province is None
     assert first.address.district is None
+    assert len(first.address.components) == 2
+    assert any(
+        c.source_field == "region" and c.value == "TR-35"
+        for c in first.address.components
+    )
+    assert any(
+        c.source_field == "locality" and c.value == "Çeşme"
+        for c in first.address.components
+    )
     assert first.source_attributes["addresses"][0]["region"] == "TR-35"
     assert first.source_attributes["addresses"][0]["locality"] == "Çeşme"
     assert first.source_attributes["confidence"] == 0.85
@@ -358,3 +378,109 @@ def test_rejects_non_success_capture(tmp_path: Path):
 
     with pytest.raises(ValueError, match="Cannot normalize capture with status"):
         list(OvertureNormalizer().normalize(capture))
+
+
+def test_normalizes_row_with_numpy_array_fields(tmp_path: Path):
+    import numpy as np
+
+    dummy_file = tmp_path / "dummy.parquet"
+    dummy_file.write_bytes(b"")
+
+    capture = CaptureResult(
+        source_id="overture_places_turkey",
+        capture_id="capture-overture-001",
+        status="success",
+        source_url="https://example.com/places.parquet",
+        source_version="2026-11-18.0",
+        retrieved_at_utc="2026-11-28T05:49:47Z",
+        raw_path=dummy_file,
+        raw_bytes=0,
+        raw_sha256="test-hash",
+        record_count=1,
+    )
+
+    row = {
+        "id": "a049139d-dbf3-43ad-8455-4355b61980f3",
+        "version": 3,
+        "names": {
+            "primary": "Avis",
+            "common": None,
+            "rules": np.array(
+                [
+                    {
+                        "variant": "official",
+                        "language": None,
+                        "value": "Avis Car Rental",
+                    }
+                ],
+                dtype=object,
+            ),
+        },
+        "basic_category": "rental_service",
+        "taxonomy": {
+            "primary": "car_rental_service",
+            "hierarchy": np.array(
+                [
+                    "services_and_business",
+                    "rental_service",
+                    "vehicle_rental_service",
+                    "car_rental_service",
+                ],
+                dtype=object,
+            ),
+            "alternates": None,
+        },
+        "confidence": 0.8438994944095612,
+        "addresses": np.array(
+            [
+                {
+                    "freeform": "Musalla Mah. 1065. SK.",
+                    "locality": "IZMIR",
+                    "postcode": "35930",
+                    "region": None,
+                    "country": "TR",
+                }
+            ],
+            dtype=object,
+        ),
+        "phones": None,
+        "websites": np.array(
+            ["https://www.avis.com/en/locations/eur/tr/izmir/cesm"],
+            dtype=object,
+        ),
+        "socials": None,
+        "sources": np.array(
+            [
+                {
+                    "property": "",
+                    "dataset": "AllThePlaces",
+                    "update_time": "2026-11-07T09:11:21.000Z",
+                }
+            ],
+            dtype=object,
+        ),
+        "geometry": _wkb_point(26.30444444, 38.31638889),
+    }
+
+    record = OvertureNormalizer()._normalize_row(
+        row=row,
+        capture=capture,
+        retrieved_at=datetime(2026, 11, 28, 5, 49, 47, tzinfo=timezone.utc),
+    )
+
+    assert [n.value for n in record.names] == ["Avis", "Avis Car Rental"]
+    assert record.names[0].name_type == "primary"
+    assert record.names[1].name_type == "official"
+    assert record.address is not None
+    assert record.address.country == "TR"
+    assert record.address.postal_code == "35930"
+    assert record.address.formatted == "Musalla Mah. 1065. SK."
+    assert len(record.address.components) == 1
+    assert record.address.components[0].source_field == "locality"
+    assert record.address.components[0].value == "IZMIR"
+    assert record.source_updated_at == datetime(
+        2026, 11, 7, 9, 11, 21, tzinfo=timezone.utc
+    )
+    assert isinstance(record.source_attributes["addresses"], list)
+    assert isinstance(record.source_attributes["sources"], list)
+    assert record.model_dump_json()

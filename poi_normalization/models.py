@@ -14,6 +14,14 @@ class DataModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class AddressComponent(DataModel):
+    """An address component whose administrative meaning is not yet resolved."""
+
+    source_field: str
+    value: str
+    component_type: str | None = None
+
+
 class POIName(DataModel):
     value: str
     language: str | None = None
@@ -29,6 +37,7 @@ class Address(DataModel):
     house_number: str | None = None
     postal_code: str | None = None
     formatted: str | None = None
+    components: list[AddressComponent] = Field(default_factory=list)
 
 
 class ContactPoint(DataModel):
@@ -88,7 +97,7 @@ class NormalizedRecord(DataModel):
     source_record_type: str | None = None
 
     names: list[POIName] = Field(default_factory=list)
-    address: Address | None = None
+    addresses: list[Address] = Field(default_factory=list)
     contacts: list[ContactPoint] = Field(default_factory=list)
     categories: list[SourceCategory] = Field(default_factory=list)
     geometry: Geometry | None = None

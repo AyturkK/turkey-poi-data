@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import struct
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from datetime import datetime
 from typing import Any
 from urllib.parse import urlparse
@@ -14,6 +14,7 @@ import pyarrow.parquet as pq
 from poi_acquisition.models import CaptureResult
 from poi_normalization.models import (
     Address,
+    AddressComponent,
     ContactPoint,
     Geometry,
     NormalizedRecord,
@@ -58,10 +59,10 @@ PRESERVED_SOURCE_ATTRIBUTE_KEYS = (
 class OvertureNormalizer:
     """Convert Overture Places Parquet rows into normalized source observations.
 
-    This adapter handles Stage 1 (Schema Mapping) and Stage 2 (Structural
-    Normalization) only. Ambiguous administrative address fields such as
-    ``region`` and ``locality`` are preserved in ``source_attributes`` for
-    source-independent value and semantic normalization.
+    This adapter (currently) handles Stage 1 (Schema Mapping) and Stage 2 (Structural
+    Normalization). Ambiguous administrative address fields such as
+    ``region`` and ``locality`` are preserved as address components for
+    downstream value and semantic normalization.
     """
 
     def __init__(self, batch_size: int = 10_000) -> None:
@@ -102,7 +103,7 @@ class OvertureNormalizer:
             source_record_id=str(row["id"]),
             source_record_type="place",
             names=self._map_names(row.get("names")),
-            address=self._map_address(row.get("addresses")),
+            addresses=self._map_addresses(row.get("addresses")),
             contacts=self._map_contacts(
                 phones=row.get("phones"),
                 websites=row.get("websites"),
@@ -118,29 +119,28 @@ class OvertureNormalizer:
             source_attributes=self._map_source_attributes(row),
         )
 
-    @staticmethod
-    def _map_names(names_data: dict[str, Any] | None) -> list[POIName]:
-        if not isinstance(names_data, dict):
+    @classmethod
+    def _map_names(cls, names_data: Mapping[str, Any] | None) -> list[POIName]:
+        if not isinstance(names_data, Mapping):
             return []
 
         names: list[POIName] = []
 
         primary = names_data.get("primary")
         if isinstance(primary, str) and primary.strip():
-            names.append(POIName(value=primary.strip(), name_type="official"))
+            names.append(POIName(value=primary.strip(), name_type="primary"))
 
         common = names_data.get("common")
-        if isinstance(common, dict):
-            common_items = common.items()
-        elif isinstance(common, list):
-            common_items = common
+        if isinstance(common, Mapping):
+            common_items: Iterable[Any] = common.items()
         else:
-            common_items = ()
+            common_items = cls._as_list(common)
 
         for item in common_items:
-            if not isinstance(item, (tuple, list)) or len(item) != 2:
+            pair = cls._as_list(item)
+            if len(pair) != 2:
                 continue
-            language, value = item
+            language, value = pair
             if isinstance(value, str) and value.strip():
                 names.append(
                     POIName(
@@ -152,41 +152,33 @@ class OvertureNormalizer:
                     )
                 )
 
-        rules = names_data.get("rules")
-        if isinstance(rules, list):
-            for rule in rules:
-                if not isinstance(rule, dict):
-                    continue
-                value = rule.get("value")
-                if not isinstance(value, str) or not value.strip():
-                    continue
-                language = rule.get("language")
-                variant = rule.get("variant")
-                name_type = NAME_VARIANT_MAP.get(variant, variant or "alternative")
-                names.append(
-                    POIName(
-                        value=value.strip(),
-                        language=language.strip()
-                        if isinstance(language, str) and language.strip()
-                        else None,
-                        name_type=name_type,
-                    )
+        for rule in cls._as_list(names_data.get("rules")):
+            if not isinstance(rule, Mapping):
+                continue
+            value = rule.get("value")
+            if not isinstance(value, str) or not value.strip():
+                continue
+            language = rule.get("language")
+            variant = rule.get("variant")
+            name_type = NAME_VARIANT_MAP.get(variant, variant or "alternative")
+            names.append(
+                POIName(
+                    value=value.strip(),
+                    language=language.strip()
+                    if isinstance(language, str) and language.strip()
+                    else None,
+                    name_type=name_type,
                 )
+            )
 
         return names
 
-    @staticmethod
-    def _map_address(addresses: list[dict[str, Any]] | None) -> Address | None:
-        if not isinstance(addresses, list) or not addresses:
+    @classmethod
+    def _map_single_address(cls, address_data: Mapping[str, Any]) -> Address | None:
+        if not isinstance(address_data, Mapping):
             return None
 
-        primary = addresses[0]
-        if not isinstance(primary, dict):
-            return None
-
-        # Only map unambiguous fields here; region and locality do not always
-        # align with Türkiye's province/district hierarchy and remain in
-        # source_attributes for downstream value/semantic normalization.
+        # Map fields whose meanings are unambiguous.
         field_map = {
             "country": "country",
             "postal_code": "postcode",
@@ -194,37 +186,64 @@ class OvertureNormalizer:
         }
 
         values = {
-            target_field: primary[source_field].strip()
+            target_field: address_data[source_field].strip()
             for target_field, source_field in field_map.items()
-            if isinstance(primary.get(source_field), str)
-            and primary[source_field].strip()
+            if isinstance(address_data.get(source_field), str)
+            and address_data[source_field].strip()
         }
 
-        if not values:
+        # Preserve ambiguous administrative fields without assigning
+        # province or district semantics prematurely.
+        components = [
+            AddressComponent(
+                source_field=source_field,
+                value=address_data[source_field].strip(),
+            )
+            for source_field in ("locality", "region")
+            if isinstance(address_data.get(source_field), str)
+            and address_data[source_field].strip()
+        ]
+
+        if not values and not components:
             return None
 
-        return Address(**values)
+        return Address(**values, components=components)
+
+    @classmethod
+    def _map_addresses(cls, addresses: Any) -> list[Address]:
+        normalized_addresses = []
+
+        for address_data in cls._as_list(addresses):
+            if not isinstance(address_data, Mapping):
+                continue
+
+            address = cls._map_single_address(address_data)
+
+            if address is not None:
+                normalized_addresses.append(address)
+
+        return normalized_addresses
 
     @classmethod
     def _map_contacts(
         cls,
-        phones: list[str] | None,
-        websites: list[str] | None,
-        socials: list[str] | None,
+        phones: Iterable[str] | None,
+        websites: Iterable[str] | None,
+        socials: Iterable[str] | None,
     ) -> list[ContactPoint]:
         contacts: list[ContactPoint] = []
 
-        for value in phones or ():
+        for value in cls._as_list(phones):
             if isinstance(value, str) and value.strip():
                 contacts.append(ContactPoint(contact_type="phone", value=value.strip()))
 
-        for value in websites or ():
+        for value in cls._as_list(websites):
             if isinstance(value, str) and value.strip():
                 contacts.append(
                     ContactPoint(contact_type="website", value=value.strip())
                 )
 
-        for value in socials or ():
+        for value in cls._as_list(socials):
             if isinstance(value, str) and value.strip():
                 cleaned = value.strip()
                 contacts.append(
@@ -249,17 +268,18 @@ class OvertureNormalizer:
 
         return None
 
-    @staticmethod
+    @classmethod
     def _map_categories(
-        taxonomy: dict[str, Any] | None,
+        cls,
+        taxonomy: Mapping[str, Any] | None,
         basic_category: str | None,
     ) -> list[SourceCategory]:
         categories: list[SourceCategory] = []
         seen_codes: set[str] = set()
 
-        if isinstance(taxonomy, dict):
+        if isinstance(taxonomy, Mapping):
             primary = taxonomy.get("primary")
-            raw_hierarchy = taxonomy.get("hierarchy") or []
+            raw_hierarchy = cls._as_list(taxonomy.get("hierarchy"))
             hierarchy = [
                 item.strip()
                 for item in raw_hierarchy
@@ -278,8 +298,7 @@ class OvertureNormalizer:
                 )
                 seen_codes.add(code)
 
-            alternates = taxonomy.get("alternates") or []
-            for alt in alternates:
+            for alt in cls._as_list(taxonomy.get("alternates")):
                 if isinstance(alt, str) and alt.strip():
                     code = alt.strip()
                     if code not in seen_codes:
@@ -356,15 +375,12 @@ class OvertureNormalizer:
 
     @classmethod
     def _map_source_updated_at(
-        cls, sources: list[dict[str, Any]] | None
+        cls, sources: Iterable[Mapping[str, Any]] | None
     ) -> datetime | None:
-        if not isinstance(sources, list):
-            return None
-
         fallback_timestamps: list[datetime] = []
 
-        for source in sources:
-            if not isinstance(source, dict):
+        for source in cls._as_list(sources):
+            if not isinstance(source, Mapping):
                 continue
             parsed = cls._parse_timestamp(source.get("update_time"))
             if parsed is None:
@@ -378,13 +394,33 @@ class OvertureNormalizer:
 
         return max(fallback_timestamps)
 
-    @staticmethod
-    def _map_source_attributes(row: dict[str, Any]) -> dict[str, Any]:
+    @classmethod
+    def _map_source_attributes(cls, row: Mapping[str, Any]) -> dict[str, Any]:
         return {
-            key: row[key]
+            key: cls._to_plain_python(row[key])
             for key in PRESERVED_SOURCE_ATTRIBUTE_KEYS
             if row.get(key) is not None
         }
+
+    @staticmethod
+    def _as_list(value: Any) -> list[Any]:
+        if value is None or isinstance(value, (str, bytes, bytearray, Mapping)):
+            return []
+        if isinstance(value, list):
+            return value
+        if isinstance(value, Iterable):
+            return list(value)
+        return []
+
+    @classmethod
+    def _to_plain_python(cls, value: Any) -> Any:
+        if hasattr(value, "tolist") and not isinstance(value, (str, bytes, bytearray)):
+            value = value.tolist()
+        if isinstance(value, list):
+            return [cls._to_plain_python(item) for item in value]
+        if isinstance(value, Mapping):
+            return {k: cls._to_plain_python(v) for k, v in value.items()}
+        return value
 
     @staticmethod
     def _parse_timestamp(value: Any) -> datetime | None:
