@@ -10,10 +10,18 @@ from poi_acquisition.models import CaptureResult
 from poi_normalization.adapters.overture import OvertureNormalizer
 
 
-def _wkb_point(lon: float, lat: float, *, endian: str = "<", srid: int | None = None) -> bytes:
+def _wkb_point(
+    lon: float,
+    lat: float,
+    *,
+    endian: str = "<",
+    srid: int | None = None,
+) -> bytes:
     byte_order = 1 if endian == "<" else 0
+
     if srid is not None:
         return struct.pack(f"{endian}BIIdd", byte_order, 0x20000001, srid, lon, lat)
+
     return struct.pack(f"{endian}BIdd", byte_order, 1, lon, lat)
 
 
@@ -45,7 +53,7 @@ def test_maps_overture_names_primary_common_and_rules():
 
 
 def test_maps_overture_address_without_forcing_ambiguous_admin_fields():
-    address = OvertureNormalizer._map_address(
+    addresses = OvertureNormalizer._map_addresses(
         [
             {
                 "country": "TR",
@@ -57,7 +65,9 @@ def test_maps_overture_address_without_forcing_ambiguous_admin_fields():
         ]
     )
 
-    assert address is not None
+    assert len(addresses) == 1
+
+    address = addresses[0]
     assert address.country == "TR"
     assert address.postal_code == "35930"
     assert address.formatted == "19/1. Sk. no:38"
@@ -65,14 +75,17 @@ def test_maps_overture_address_without_forcing_ambiguous_admin_fields():
     assert address.district is None
 
 
-def test_returns_none_when_only_ambiguous_or_empty_address_fields_exist():
-    assert OvertureNormalizer._map_address(None) is None
-    assert OvertureNormalizer._map_address([]) is None
-    address = OvertureNormalizer._map_address(
+def test_maps_addresses_with_only_ambiguous_or_empty_fields():
+    assert OvertureNormalizer._map_addresses(None) == []
+    assert OvertureNormalizer._map_addresses([]) == []
+
+    addresses = OvertureNormalizer._map_addresses(
         [{"region": "TR-35", "locality": "Çeşme", "country": None}]
     )
 
-    assert address is not None
+    assert len(addresses) == 1
+
+    address = addresses[0]
     assert len(address.components) == 2
     assert address.province is None
     assert address.district is None
@@ -85,6 +98,31 @@ def test_returns_none_when_only_ambiguous_or_empty_address_fields_exist():
         component.source_field == "locality" and component.value == "Çeşme"
         for component in address.components
     )
+
+
+def test_maps_multiple_overture_addresses():
+    addresses = OvertureNormalizer._map_addresses(
+        [
+            {
+                "country": "TR",
+                "locality": "İzmir",
+                "postcode": "35000",
+                "freeform": "Birinci adres",
+            },
+            {
+                "country": "TR",
+                "locality": "İstanbul",
+                "postcode": "34000",
+                "freeform": "İkinci adres",
+            },
+        ]
+    )
+
+    assert len(addresses) == 2
+    assert addresses[0].formatted == "Birinci adres"
+    assert addresses[0].postal_code == "35000"
+    assert addresses[1].formatted == "İkinci adres"
+    assert addresses[1].postal_code == "34000"
 
 
 def test_maps_overture_contacts():
@@ -100,8 +138,13 @@ def test_maps_overture_contacts():
     )
 
     assert len(contacts) == 6
-    assert any(c.contact_type == "phone" and c.value == "+905304987112" for c in contacts)
-    assert any(c.contact_type == "website" and c.value == "https://example.com" for c in contacts)
+    assert any(
+        c.contact_type == "phone" and c.value == "+905304987112" for c in contacts
+    )
+    assert any(
+        c.contact_type == "website" and c.value == "https://example.com"
+        for c in contacts
+    )
     assert any(c.contact_type == "social" and c.label == "facebook" for c in contacts)
     assert any(c.contact_type == "social" and c.label == "instagram" for c in contacts)
     assert any(c.contact_type == "social" and c.label == "twitter" for c in contacts)
@@ -126,7 +169,11 @@ def test_maps_overture_categories_with_hierarchy_and_alternates():
     assert len(categories) == 2
     assert categories[0].scheme == "overture"
     assert categories[0].code == "grocery_store"
-    assert categories[0].path == ["shopping", "food_and_beverage_store", "grocery_store"]
+    assert categories[0].path == [
+        "shopping",
+        "food_and_beverage_store",
+        "grocery_store",
+    ]
     assert categories[1].code == "superstore"
     assert categories[1].path == ["superstore"]
 
@@ -166,7 +213,10 @@ def test_maps_wkb_point_geometries_and_handles_invalid_values():
 def test_maps_source_updated_at_prefers_primary_source():
     updated = OvertureNormalizer._map_source_updated_at(
         [
-            {"property": "/properties/confidence", "update_time": "2026-11-11T15:48:27Z"},
+            {
+                "property": "/properties/confidence",
+                "update_time": "2026-11-11T15:48:27Z",
+            },
             {"property": "", "update_time": "2026-11-02T00:00:00.000Z"},
         ]
     )
@@ -287,7 +337,11 @@ def test_normalizes_overture_parquet_file(tmp_path: Path):
         {
             "id": "overture-2",
             "version": 3,
-            "names": {"primary": "Eksik Geometri Mekanı", "common": None, "rules": None},
+            "names": {
+                "primary": "Eksik Geometri Mekanı",
+                "common": None,
+                "rules": None,
+            },
             "basic_category": "restaurant",
             "taxonomy": None,
             "confidence": 0.4,
@@ -326,21 +380,22 @@ def test_normalizes_overture_parquet_file(tmp_path: Path):
     assert first.source_record_id == "overture-1"
     assert first.source_record_type == "place"
     assert [n.value for n in first.names] == ["Godik Cafe", "Godik Kafe"]
-    assert first.address is not None
-    assert first.address.country == "TR"
-    assert first.address.postal_code == "35930"
-    assert first.address.formatted == "43. Sokak 12B"
-    assert first.address.province is None
-    assert first.address.district is None
-    assert len(first.address.components) == 2
+
+    assert len(first.addresses) == 1
+    address = first.addresses[0]
+    assert address.country == "TR"
+    assert address.postal_code == "35930"
+    assert address.formatted == "43. Sokak 12B"
+    assert address.province is None
+    assert address.district is None
+    assert len(address.components) == 2
     assert any(
-        c.source_field == "region" and c.value == "TR-35"
-        for c in first.address.components
+        c.source_field == "region" and c.value == "TR-35" for c in address.components
     )
     assert any(
-        c.source_field == "locality" and c.value == "Çeşme"
-        for c in first.address.components
+        c.source_field == "locality" and c.value == "Çeşme" for c in address.components
     )
+
     assert first.source_attributes["addresses"][0]["region"] == "TR-35"
     assert first.source_attributes["addresses"][0]["locality"] == "Çeşme"
     assert first.source_attributes["confidence"] == 0.85
@@ -355,7 +410,7 @@ def test_normalizes_overture_parquet_file(tmp_path: Path):
     second = records[1]
     assert second.source_record_id == "overture-2"
     assert second.geometry is None
-    assert second.address is None
+    assert second.addresses == []
     assert second.categories[0].code == "restaurant"
 
 
@@ -471,13 +526,16 @@ def test_normalizes_row_with_numpy_array_fields(tmp_path: Path):
     assert [n.value for n in record.names] == ["Avis", "Avis Car Rental"]
     assert record.names[0].name_type == "primary"
     assert record.names[1].name_type == "official"
-    assert record.address is not None
-    assert record.address.country == "TR"
-    assert record.address.postal_code == "35930"
-    assert record.address.formatted == "Musalla Mah. 1065. SK."
-    assert len(record.address.components) == 1
-    assert record.address.components[0].source_field == "locality"
-    assert record.address.components[0].value == "IZMIR"
+
+    assert len(record.addresses) == 1
+    address = record.addresses[0]
+    assert address.country == "TR"
+    assert address.postal_code == "35930"
+    assert address.formatted == "Musalla Mah. 1065. SK."
+    assert len(address.components) == 1
+    assert address.components[0].source_field == "locality"
+    assert address.components[0].value == "IZMIR"
+
     assert record.source_updated_at == datetime(
         2026, 11, 7, 9, 11, 21, tzinfo=timezone.utc
     )
