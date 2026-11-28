@@ -1,18 +1,62 @@
+from datetime import datetime, timezone
+from pathlib import Path
+
+from poi_acquisition.models import CaptureResult
 from poi_normalization.adapters.osm import OSMNormalizer
 
 
 def test_maps_osm_names():
     tags = {
         "name": "Galeri Kandil",
+        "official_name": "Galeri Kandil Ltd.",
+        "short_name": "Kandil",
         "name:tr": "Galeri Kandil",
+        "name:en": "Kandil Gallery EN",
+        "name:zh-Hans": "坎迪尔画廊",
+        "name:signed": "no",
+        "name:left": "Sol Ad",
+        "name:etymology": "Kandil kökeni",
         "alt_name": "Kandil Gallery",
     }
 
     names = OSMNormalizer._map_names(tags)
 
-    assert any(name.value == "Galeri Kandil" for name in names)
-    assert any(name.language == "tr" for name in names)
-    assert any(name.name_type == "alternative" for name in names)
+    assert any(
+        name.value == "Galeri Kandil" and name.name_type == "primary" for name in names
+    )
+    assert any(
+        name.value == "Galeri Kandil Ltd." and name.name_type == "official"
+        for name in names
+    )
+    assert any(name.value == "Kandil" and name.name_type == "short" for name in names)
+    assert any(
+        name.value == "Kandil Gallery" and name.name_type == "alternative"
+        for name in names
+    )
+    assert any(
+        name.value == "Galeri Kandil"
+        and name.language == "tr"
+        and name.name_type == "localized"
+        for name in names
+    )
+    assert any(
+        name.value == "Kandil Gallery EN"
+        and name.language == "en"
+        and name.name_type == "localized"
+        for name in names
+    )
+    assert any(
+        name.value == "坎迪尔画廊"
+        and name.language == "zh-Hans"
+        and name.name_type == "localized"
+        for name in names
+    )
+
+    languages = {name.language for name in names}
+    assert "signed" not in languages
+    assert "left" not in languages
+    assert "etymology" not in languages
+    assert all(name.value != "no" for name in names)
 
 
 def test_maps_osm_categories():
@@ -33,6 +77,7 @@ def test_maps_osm_address():
         {
             "addr:country": "TR",
             "addr:district": "Tuzla",
+            "addr:city": "İstanbul",
             "addr:street": "Example Street",
         }
     )
@@ -40,7 +85,22 @@ def test_maps_osm_address():
     assert address is not None
     assert address.country == "TR"
     assert address.district == "Tuzla"
+    assert address.province is None
     assert address.street == "Example Street"
+    assert len(address.components) == 1
+    assert address.components[0].source_field == "addr:city"
+    assert address.components[0].value == "İstanbul"
+
+
+def test_preserves_osm_address_with_only_ambiguous_city():
+    address = OSMNormalizer._map_address({"addr:city": "Çeşme"})
+
+    assert address is not None
+    assert address.province is None
+    assert address.district is None
+    assert len(address.components) == 1
+    assert address.components[0].source_field == "addr:city"
+    assert address.components[0].value == "Çeşme"
 
 
 def test_returns_none_when_address_is_missing():
@@ -63,12 +123,6 @@ def test_maps_osm_contacts():
         contact.contact_type == "social" and contact.label == "instagram"
         for contact in contacts
     )
-
-
-from datetime import datetime, timezone
-from pathlib import Path
-
-from poi_acquisition.models import CaptureResult
 
 
 def test_normalizes_osm_xml_file(tmp_path: Path):
@@ -123,7 +177,7 @@ def test_normalizes_osm_xml_file(tmp_path: Path):
     assert way_record.geometry.type == "Polygon"
 
 
-def test_normalizes_osm_file(tmp_path):
+def test_normalizes_osm_file(tmp_path: Path):
     osm_file = tmp_path / "sample.osm"
 
     osm_file.write_text(
@@ -171,7 +225,8 @@ def test_normalizes_osm_file(tmp_path):
     way = next(record for record in records if record.source_record_id == "way/10")
 
     assert node.names[0].value == "Test Mekanı"
-    assert node.address.district == "Tuzla"
+    assert len(node.addresses) == 1
+    assert node.addresses[0].district == "Tuzla"
     assert node.geometry.type == "Point"
     assert node.categories[0].code == "amenity=restaurant"
 
@@ -259,16 +314,13 @@ def test_normalizes_multipolygon_relation_with_inner_ring(tmp_path):
     assert relation.geometry is not None
     assert relation.geometry.type == "Polygon"
 
-    # One outer ring and one inner ring.
     assert len(relation.geometry.coordinates) == 2
 
     outer_ring, inner_ring = relation.geometry.coordinates
 
-    # Both rings must be closed.
     assert outer_ring[0] == outer_ring[-1]
     assert inner_ring[0] == inner_ring[-1]
 
-    # The original Relation must not be emitted separately.
     assert sum(record.source_record_id == "relation/200" for record in records) == 1
 
 
@@ -342,7 +394,6 @@ def test_normalizes_multipolygon_relation_with_multiple_outer_rings(tmp_path):
     assert relation.geometry is not None
     assert relation.geometry.type == "MultiPolygon"
 
-    # Two independent outer polygons.
     assert len(relation.geometry.coordinates) == 2
 
     for polygon in relation.geometry.coordinates:
@@ -494,3 +545,143 @@ def test_preserves_relation_record_when_geometry_is_incomplete(tmp_path):
     assert relation.geometry is None
     assert relation.names[0].value == "Eksik Geometrili Park"
     assert any(category.code == "leisure=park" for category in relation.categories)
+
+
+def test_maps_osm_timestamp_and_keeps_retrieved_at_independent(tmp_path: Path):
+    osm_file = tmp_path / "timestamps.osm"
+    osm_file.write_text(
+        """<?xml version="1.0" encoding="UTF-8"?>
+        <osm version="0.6" generator="test">
+            <node id="1" lat="40.0" lon="29.0" timestamp="2024-05-12T10:30:00Z">
+                <tag k="name" v="Örnek Mekân"/>
+                <tag k="name:signed" v="no"/>
+                <tag k="amenity" v="cafe"/>
+            </node>
+            <node id="2" lat="40.0" lon="29.1">
+                <tag k="name" v="Zaman Bilgisi Yok"/>
+            </node>
+        </osm>
+        """,
+        encoding="utf-8",
+    )
+
+    capture = CaptureResult(
+        source_id="osm",
+        capture_id="timestamp-test",
+        status="success",
+        source_url="https://example.com/timestamps.osm",
+        source_version="test",
+        retrieved_at_utc="2026-11-27T10:00:00Z",
+        raw_path=osm_file,
+        raw_bytes=osm_file.stat().st_size,
+        raw_sha256="test-hash",
+        record_count=2,
+    )
+
+    records = list(OSMNormalizer().normalize(capture))
+
+    with_ts = next(r for r in records if r.source_record_id == "node/1")
+    without_ts = next(r for r in records if r.source_record_id == "node/2")
+
+    assert with_ts.source_updated_at == datetime(
+        2024, 5, 12, 10, 30, tzinfo=timezone.utc
+    )
+    assert with_ts.retrieved_at == datetime(2026, 11, 27, 10, 0, tzinfo=timezone.utc)
+    assert with_ts.source_updated_at != with_ts.retrieved_at
+    assert with_ts.source_attributes["name:signed"] == "no"
+    assert [n.value for n in with_ts.names] == ["Örnek Mekân"]
+
+    assert without_ts.source_updated_at is None
+    assert without_ts.retrieved_at == datetime(2026, 11, 27, 10, 0, tzinfo=timezone.utc)
+
+
+def test_handles_none_timestamp_on_osm_object(tmp_path: Path):
+    class _StubLocation:
+        lon = 29.0
+        lat = 40.0
+
+        @staticmethod
+        def valid() -> bool:
+            return True
+
+    class _StubNode:
+        id = 42
+        tags = ()
+        location = _StubLocation()
+        timestamp = None
+
+        @staticmethod
+        def is_area() -> bool:
+            return False
+
+        @staticmethod
+        def is_node() -> bool:
+            return True
+
+        @staticmethod
+        def is_way() -> bool:
+            return False
+
+        @staticmethod
+        def is_relation() -> bool:
+            return False
+
+    dummy_file = tmp_path / "dummy.osm"
+    dummy_file.write_text("", encoding="utf-8")
+
+    capture = CaptureResult(
+        source_id="osm",
+        capture_id="none-timestamp-test",
+        status="success",
+        source_url="https://example.com/dummy.osm",
+        source_version="test",
+        retrieved_at_utc="2026-11-27T10:00:00Z",
+        raw_path=dummy_file,
+        raw_bytes=0,
+        raw_sha256="test-hash",
+        record_count=1,
+    )
+    retrieved_at = datetime(2026, 11, 27, 10, 0, tzinfo=timezone.utc)
+
+    record = OSMNormalizer()._normalize_object(
+        obj=_StubNode(),
+        capture=capture,
+        retrieved_at=retrieved_at,
+    )
+
+    assert record is not None
+    assert record.source_updated_at is None
+    assert record.retrieved_at == retrieved_at
+
+
+def test_treats_missing_osm_timestamp_as_none(tmp_path: Path):
+    osm_file = tmp_path / "missing_timestamp.osm"
+    osm_file.write_text(
+        """<?xml version="1.0" encoding="UTF-8"?>
+        <osm version="0.6" generator="test">
+            <node id="1" lat="40.0" lon="29.0">
+                <tag k="name" v="Timestamp Eksik Mekan"/>
+            </node>
+        </osm>
+        """,
+        encoding="utf-8",
+    )
+
+    capture = CaptureResult(
+        source_id="osm",
+        capture_id="missing-timestamp-test",
+        status="success",
+        source_url="https://example.com/missing_timestamp.osm",
+        source_version="test",
+        retrieved_at_utc="2026-11-27T10:00:00Z",
+        raw_path=osm_file,
+        raw_bytes=osm_file.stat().st_size,
+        raw_sha256="test-hash",
+        record_count=1,
+    )
+
+    records = list(OSMNormalizer().normalize(capture))
+
+    assert len(records) == 1
+    assert records[0].source_record_id == "node/1"
+    assert records[0].source_updated_at is None

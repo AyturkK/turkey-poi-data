@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 import osmium
+from osmium.osm.types import OSMEntity
 
 from poi_acquisition.models import CaptureResult
 from poi_normalization.models import (
     Address,
+    AddressComponent,
     ContactPoint,
     Geometry,
     NormalizedRecord,
@@ -66,6 +69,11 @@ LINEAR_HIGHWAY_VALUES = {
     "track",
     "cycleway",
 }
+
+LANGUAGE_TAG_PATTERN = re.compile(r"^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$")
+
+# PyOsmium represents an absent OSM timestamp as the Unix epoch (1970-01-01 UTC).
+OSM_EMPTY_TIMESTAMP = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 
 class OSMNormalizer:
@@ -133,7 +141,7 @@ class OSMNormalizer:
 
     def _normalize_object(
         self,
-        obj: Any,
+        obj: OSMEntity,
         capture: CaptureResult,
         retrieved_at: datetime,
     ) -> NormalizedRecord | None:
@@ -175,16 +183,24 @@ class OSMNormalizer:
             else self._map_geometry(obj, object_type, tags)
         )
 
+        raw_timestamp = getattr(obj, "timestamp", None)
+        source_updated_at = (
+            None
+            if raw_timestamp is None or raw_timestamp == OSM_EMPTY_TIMESTAMP
+            else raw_timestamp
+        )
+
         return NormalizedRecord(
             source_id=capture.source_id,
             capture_id=capture.capture_id,
             source_record_id=source_record_id,
             source_record_type=object_type,
             names=names,
-            address=address,
+            addresses=[address] if address is not None else [],
             contacts=contacts,
             categories=categories,
             geometry=geometry,
+            source_updated_at=source_updated_at,
             retrieved_at=retrieved_at,
             source_attributes=tags,
         )
@@ -199,7 +215,7 @@ class OSMNormalizer:
 
             if key in {"name", "official_name", "short_name", "alt_name"}:
                 name_type = {
-                    "name": "official",
+                    "name": "primary",
                     "official_name": "official",
                     "short_name": "short",
                     "alt_name": "alternative",
@@ -214,13 +230,14 @@ class OSMNormalizer:
             elif key.startswith("name:"):
                 language = key.split(":", 1)[1]
 
-                names.append(
-                    POIName(
-                        value=value,
-                        language=language,
-                        name_type="localized",
+                if LANGUAGE_TAG_PATTERN.fullmatch(language):
+                    names.append(
+                        POIName(
+                            value=value,
+                            language=language,
+                            name_type="localized",
+                        )
                     )
-                )
 
         return names
 
@@ -237,13 +254,26 @@ class OSMNormalizer:
         }
 
         values = {
-            field: tags[key] for field, key in address_fields.items() if tags.get(key)
+            field: tags[key].strip()
+            for field, key in address_fields.items()
+            if tags.get(key) and tags[key].strip()
         }
 
-        if not values:
+        # Preserve ambiguous administrative tags without assigning
+        # province or district semantics prematurely.
+        components = [
+            AddressComponent(
+                source_field=key,
+                value=tags[key].strip(),
+            )
+            for key in ("addr:city",)
+            if tags.get(key) and tags[key].strip()
+        ]
+
+        if not values and not components:
             return None
 
-        return Address(**values)
+        return Address(**values, components=components)
 
     @staticmethod
     def _map_contacts(tags: dict[str, str]) -> list[ContactPoint]:
