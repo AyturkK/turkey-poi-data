@@ -22,6 +22,29 @@ class AddressComponent(DataModel):
     component_type: str | None = None
 
 
+class SemanticResolution(DataModel):
+    """Traceable outcome of a semantic normalization step on one source field."""
+
+    status: Literal["resolved", "unresolved"]
+    source_id: str | None = None
+    source_field: str | None = None
+    original_value: str
+    resolved_value: str | None = None
+    concept_type: Literal["province", "district"] | None = None
+    reason: (
+        Literal[
+            "unknown_value",
+            "ambiguous_value",
+            "unsupported_representation",
+            "missing_context",
+        ]
+        | None
+    ) = None
+    code_system: str | None = None
+    rule: str | None = None
+    reference_version: str | None = None
+
+
 class POIName(DataModel):
     value: str
     language: str | None = None
@@ -38,6 +61,7 @@ class Address(DataModel):
     postal_code: str | None = None
     formatted: str | None = None
     components: list[AddressComponent] = Field(default_factory=list)
+    resolutions: list[SemanticResolution] = Field(default_factory=list)
 
 
 class ContactPoint(DataModel):

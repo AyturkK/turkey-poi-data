@@ -386,14 +386,29 @@ def test_normalizes_overture_parquet_file(tmp_path: Path):
     assert address.country == "TR"
     assert address.postal_code == "35930"
     assert address.formatted == "43. Sokak 12B"
-    assert address.province is None
-    assert address.district is None
+    assert address.province == "İzmir"
+    assert address.district == "Çeşme"
     assert len(address.components) == 2
     assert any(
         c.source_field == "region" and c.value == "TR-35" for c in address.components
     )
     assert any(
         c.source_field == "locality" and c.value == "Çeşme" for c in address.components
+    )
+    assert any(
+        r.source_field == "region"
+        and r.status == "resolved"
+        and r.original_value == "TR-35"
+        and r.resolved_value == "İzmir"
+        and r.code_system == "iso_3166_2_tr"
+        for r in address.resolutions
+    )
+    assert any(
+        r.source_field == "locality"
+        and r.status == "resolved"
+        and r.original_value == "Çeşme"
+        and r.resolved_value == "Çeşme"
+        for r in address.resolutions
     )
 
     assert first.source_attributes["addresses"][0]["region"] == "TR-35"

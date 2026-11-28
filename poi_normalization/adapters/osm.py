@@ -20,6 +20,13 @@ from poi_normalization.models import (
     POIName,
     SourceCategory,
 )
+from poi_normalization.normalizers.values import normalize_whitespace
+from poi_normalization.semantic.profiles import (
+    OSMSemanticProfile,
+    SemanticProfile,
+    apply_semantic_normalization,
+    get_semantic_profile,
+)
 
 CATEGORY_KEYS = {
     "amenity",
@@ -78,6 +85,10 @@ OSM_EMPTY_TIMESTAMP = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 class OSMNormalizer:
     """Convert OSM objects into normalized source observations."""
+
+    def __init__(self, semantic_profile: SemanticProfile | None = None) -> None:
+        self._semantic_profile = semantic_profile
+        self._default_semantic_profile = OSMSemanticProfile()
 
     def normalize(self, capture: CaptureResult) -> Iterator[NormalizedRecord]:
         if capture.status != "success":
@@ -190,7 +201,7 @@ class OSMNormalizer:
             else raw_timestamp
         )
 
-        return NormalizedRecord(
+        record = NormalizedRecord(
             source_id=capture.source_id,
             capture_id=capture.capture_id,
             source_record_id=source_record_id,
@@ -204,6 +215,16 @@ class OSMNormalizer:
             retrieved_at=retrieved_at,
             source_attributes=tags,
         )
+
+        if not record.addresses:
+            return record
+
+        profile = (
+            self._semantic_profile
+            or get_semantic_profile(capture.source_id)
+            or self._default_semantic_profile
+        )
+        return apply_semantic_normalization(record, profile=profile)
 
     @staticmethod
     def _map_names(tags: dict[str, str]) -> list[POIName]:
@@ -222,18 +243,19 @@ class OSMNormalizer:
                 }[key]
 
                 for name in value.split(";"):
-                    name = name.strip()
+                    name = normalize_whitespace(name)
 
                     if name:
                         names.append(POIName(value=name, name_type=name_type))
 
             elif key.startswith("name:"):
                 language = key.split(":", 1)[1]
+                cleaned_value = normalize_whitespace(value)
 
-                if LANGUAGE_TAG_PATTERN.fullmatch(language):
+                if cleaned_value and LANGUAGE_TAG_PATTERN.fullmatch(language):
                     names.append(
                         POIName(
-                            value=value,
+                            value=cleaned_value,
                             language=language,
                             name_type="localized",
                         )
@@ -254,9 +276,9 @@ class OSMNormalizer:
         }
 
         values = {
-            field: tags[key].strip()
+            field: cleaned
             for field, key in address_fields.items()
-            if tags.get(key) and tags[key].strip()
+            if (raw := tags.get(key)) and (cleaned := normalize_whitespace(raw))
         }
 
         # Preserve ambiguous administrative tags without assigning
@@ -264,10 +286,10 @@ class OSMNormalizer:
         components = [
             AddressComponent(
                 source_field=key,
-                value=tags[key].strip(),
+                value=cleaned,
             )
             for key in ("addr:city",)
-            if tags.get(key) and tags[key].strip()
+            if (raw := tags.get(key)) and (cleaned := normalize_whitespace(raw))
         ]
 
         if not values and not components:
@@ -287,13 +309,13 @@ class OSMNormalizer:
         contacts = []
 
         for contact_type, key in contact_fields.items():
-            value = tags.get(key) or tags.get(f"contact:{key}")
+            raw_value = tags.get(key) or tags.get(f"contact:{key}")
 
-            if value:
+            if raw_value and (cleaned := raw_value.strip()):
                 contacts.append(
                     ContactPoint(
                         contact_type=contact_type,
-                        value=value,
+                        value=cleaned,
                     )
                 )
 
@@ -304,13 +326,13 @@ class OSMNormalizer:
         }
 
         for key, label in social_fields.items():
-            value = tags.get(f"contact:{key}") or tags.get(key)
+            raw_value = tags.get(f"contact:{key}") or tags.get(key)
 
-            if value:
+            if raw_value and (cleaned := raw_value.strip()):
                 contacts.append(
                     ContactPoint(
                         contact_type="social",
-                        value=value,
+                        value=cleaned,
                         label=label,
                     )
                 )
@@ -319,16 +341,19 @@ class OSMNormalizer:
 
     @staticmethod
     def _map_categories(tags: dict[str, str]) -> list[SourceCategory]:
-        return [
-            SourceCategory(
-                scheme="osm",
-                code=f"{key}={tags[key]}",
-                label=tags[key],
-                path=[key, tags[key]],
-            )
-            for key in sorted(CATEGORY_KEYS)
-            if tags.get(key)
-        ]
+        categories = []
+        for key in sorted(CATEGORY_KEYS):
+            raw_value = tags.get(key)
+            if raw_value and (cleaned := normalize_whitespace(raw_value)):
+                categories.append(
+                    SourceCategory(
+                        scheme="osm",
+                        code=f"{key}={cleaned}",
+                        label=cleaned,
+                        path=[key, cleaned],
+                    )
+                )
+        return categories
 
     @staticmethod
     def _map_geometry(

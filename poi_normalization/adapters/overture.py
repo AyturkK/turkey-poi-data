@@ -21,6 +21,13 @@ from poi_normalization.models import (
     POIName,
     SourceCategory,
 )
+from poi_normalization.normalizers.values import normalize_whitespace
+from poi_normalization.semantic.profiles import (
+    OvertureSemanticProfile,
+    SemanticProfile,
+    apply_semantic_normalization,
+    get_semantic_profile,
+)
 
 WKB_POINT_TYPE = 1
 WKB_POINT_Z_TYPE = 1001
@@ -59,16 +66,22 @@ PRESERVED_SOURCE_ATTRIBUTE_KEYS = (
 class OvertureNormalizer:
     """Convert Overture Places Parquet rows into normalized source observations.
 
-    This adapter (currently) handles Stage 1 (Schema Mapping) and Stage 2 (Structural
-    Normalization). Ambiguous administrative address fields such as
-    ``region`` and ``locality`` are preserved as address components for
-    downstream value and semantic normalization.
+    Maps Overture fields into the shared data model (Stages 1–2) and delegates
+    source-specific administrative address interpretation (Stage 4) to the
+    configured semantic profile while preserving original components and
+    ``source_attributes``.
     """
 
-    def __init__(self, batch_size: int = 10_000) -> None:
+    def __init__(
+        self,
+        batch_size: int = 10_000,
+        semantic_profile: SemanticProfile | None = None,
+    ) -> None:
         if batch_size <= 0:
             raise ValueError("batch_size must be a positive integer.")
         self.batch_size = batch_size
+        self._semantic_profile = semantic_profile
+        self._default_semantic_profile = OvertureSemanticProfile()
 
     def normalize(self, capture: CaptureResult) -> Iterator[NormalizedRecord]:
         if capture.status != "success":
@@ -97,7 +110,7 @@ class OvertureNormalizer:
         capture: CaptureResult,
         retrieved_at: datetime,
     ) -> NormalizedRecord:
-        return NormalizedRecord(
+        record = NormalizedRecord(
             source_id=capture.source_id,
             capture_id=capture.capture_id,
             source_record_id=str(row["id"]),
@@ -119,6 +132,16 @@ class OvertureNormalizer:
             source_attributes=self._map_source_attributes(row),
         )
 
+        if not record.addresses:
+            return record
+
+        profile = (
+            self._semantic_profile
+            or get_semantic_profile(capture.source_id)
+            or self._default_semantic_profile
+        )
+        return apply_semantic_normalization(record, profile=profile)
+
     @classmethod
     def _map_names(cls, names_data: Mapping[str, Any] | None) -> list[POIName]:
         if not isinstance(names_data, Mapping):
@@ -127,8 +150,8 @@ class OvertureNormalizer:
         names: list[POIName] = []
 
         primary = names_data.get("primary")
-        if isinstance(primary, str) and primary.strip():
-            names.append(POIName(value=primary.strip(), name_type="primary"))
+        if isinstance(primary, str) and (cleaned_primary := normalize_whitespace(primary)):
+            names.append(POIName(value=cleaned_primary, name_type="primary"))
 
         common = names_data.get("common")
         if isinstance(common, Mapping):
@@ -141,10 +164,10 @@ class OvertureNormalizer:
             if len(pair) != 2:
                 continue
             language, value = pair
-            if isinstance(value, str) and value.strip():
+            if isinstance(value, str) and (cleaned_value := normalize_whitespace(value)):
                 names.append(
                     POIName(
-                        value=value.strip(),
+                        value=cleaned_value,
                         language=language.strip()
                         if isinstance(language, str) and language.strip()
                         else None,
@@ -156,14 +179,16 @@ class OvertureNormalizer:
             if not isinstance(rule, Mapping):
                 continue
             value = rule.get("value")
-            if not isinstance(value, str) or not value.strip():
+            if not isinstance(value, str) or not (
+                cleaned_value := normalize_whitespace(value)
+            ):
                 continue
             language = rule.get("language")
             variant = rule.get("variant")
             name_type = NAME_VARIANT_MAP.get(variant, variant or "alternative")
             names.append(
                 POIName(
-                    value=value.strip(),
+                    value=cleaned_value,
                     language=language.strip()
                     if isinstance(language, str) and language.strip()
                     else None,
@@ -186,10 +211,10 @@ class OvertureNormalizer:
         }
 
         values = {
-            target_field: address_data[source_field].strip()
+            target_field: cleaned
             for target_field, source_field in field_map.items()
             if isinstance(address_data.get(source_field), str)
-            and address_data[source_field].strip()
+            and (cleaned := normalize_whitespace(address_data[source_field]))
         }
 
         # Preserve ambiguous administrative fields without assigning
@@ -197,11 +222,11 @@ class OvertureNormalizer:
         components = [
             AddressComponent(
                 source_field=source_field,
-                value=address_data[source_field].strip(),
+                value=cleaned,
             )
             for source_field in ("locality", "region")
             if isinstance(address_data.get(source_field), str)
-            and address_data[source_field].strip()
+            and (cleaned := normalize_whitespace(address_data[source_field]))
         ]
 
         if not values and not components:
@@ -281,13 +306,12 @@ class OvertureNormalizer:
             primary = taxonomy.get("primary")
             raw_hierarchy = cls._as_list(taxonomy.get("hierarchy"))
             hierarchy = [
-                item.strip()
+                cleaned
                 for item in raw_hierarchy
-                if isinstance(item, str) and item.strip()
+                if isinstance(item, str) and (cleaned := normalize_whitespace(item))
             ]
 
-            if isinstance(primary, str) and primary.strip():
-                code = primary.strip()
+            if isinstance(primary, str) and (code := normalize_whitespace(primary)):
                 categories.append(
                     SourceCategory(
                         scheme="overture",
@@ -299,25 +323,26 @@ class OvertureNormalizer:
                 seen_codes.add(code)
 
             for alt in cls._as_list(taxonomy.get("alternates")):
-                if isinstance(alt, str) and alt.strip():
-                    code = alt.strip()
-                    if code not in seen_codes:
-                        categories.append(
-                            SourceCategory(
-                                scheme="overture",
-                                code=code,
-                                label=code,
-                                path=[code],
-                            )
+                if (
+                    isinstance(alt, str)
+                    and (code := normalize_whitespace(alt))
+                    and code not in seen_codes
+                ):
+                    categories.append(
+                        SourceCategory(
+                            scheme="overture",
+                            code=code,
+                            label=code,
+                            path=[code],
                         )
-                        seen_codes.add(code)
+                    )
+                    seen_codes.add(code)
 
         if (
             not categories
             and isinstance(basic_category, str)
-            and basic_category.strip()
+            and (code := normalize_whitespace(basic_category))
         ):
-            code = basic_category.strip()
             categories.append(
                 SourceCategory(
                     scheme="overture",

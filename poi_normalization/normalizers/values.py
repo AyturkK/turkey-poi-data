@@ -47,6 +47,22 @@ def _strip_latin_combining_marks(text: str) -> str:
     return unicodedata.normalize("NFC", "".join(result))
 
 
+def normalize_whitespace(value: str) -> str:
+    """Return a form-normalized string with trimmed and collapsed whitespace.
+
+    Applies Unicode NFKC normalization, strips leading and trailing whitespace,
+    and collapses internal whitespace runs into a single space without altering
+    letter case, accents, or semantic meaning.
+
+    Raises:
+        TypeError: If ``value`` is not a ``str``.
+    """
+    if not isinstance(value, str):
+        raise TypeError(f"Expected str, got {type(value).__name__}")
+
+    return " ".join(unicodedata.normalize("NFKC", value).split())
+
+
 def normalize_lookup_key(value: str) -> str:
     """Return a normalized lookup key for cross-source text comparison.
 
