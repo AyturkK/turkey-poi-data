@@ -1,0 +1,59 @@
+{
+  "id": "24be95bd-e52f-4bd9-a45c-f065c900b732",
+  "version": 11,
+  "names": {
+    "primary": "  Godik   Cafe  ",
+    "common": {
+      "tr": "Godik Kafe"
+    },
+    "rules": []
+  },
+  "basic_category": "cafe",
+  "taxonomy": {
+    "primary": "cafe",
+    "hierarchy": [
+      "food_and_drink",
+      "casual_eatery",
+      "cafe"
+    ],
+    "alternates": null
+  },
+  "confidence": 0.82,
+  "addresses": [
+    {
+      "freeform": "  43.   Sokak 12B  ",
+      "locality": "  ÇEŞME  ",
+      "postcode": "35930",
+      "region": "TR-35",
+      "country": "TR"
+    }
+  ],
+  "phones": [
+    "  +90 232 712 00 00  "
+  ],
+  "websites": [
+    "https://godikcafe.example.com"
+  ],
+  "socials": [
+    "https://www.facebook.com/226340364181452"
+  ],
+  "sources": [
+    {
+      "property": "",
+      "dataset": "meta",
+      "license": "CDLA-Permissive-2.0",
+      "record_id": "226340364181452",
+      "update_time": "2026-11-02T00:00:00.000Z",
+      "confidence": 0.82,
+      "provider": "meta",
+      "version": "2026-11-02"
+    }
+  ],
+  "geometry": {
+    "type": "Point",
+    "coordinates": [
+      26.3725,
+      38.3236
+    ]
+  }
+}

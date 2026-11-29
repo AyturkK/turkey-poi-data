@@ -7,6 +7,14 @@ import unicodedata
 from collections import defaultdict
 from functools import lru_cache
 
+from poi_normalization.models import (
+    Address,
+    AddressComponent,
+    ContactPoint,
+    NormalizedRecord,
+    POIName,
+    SourceCategory,
+)
 from poi_normalization.reference_data.turkey_admin_units import (
     TURKEY_ADMIN_UNITS,
     TURKEY_PROVINCE_CODES,
@@ -61,6 +69,100 @@ def normalize_whitespace(value: str) -> str:
         raise TypeError(f"Expected str, got {type(value).__name__}")
 
     return " ".join(unicodedata.normalize("NFKC", value).split())
+
+
+def apply_value_normalization(record: NormalizedRecord) -> NormalizedRecord:
+    """Apply safe Layer 3 form/whitespace normalization to a NormalizedRecord.
+
+    Applies ``normalize_whitespace`` to shared text fields (names, address
+    fields/components, category labels/paths) and leading/trailing whitespace
+    trimming to contact values without altering semantic meaning, display
+    casing, or raw ``source_attributes``. Never mutates ``record`` in place.
+    """
+    names: list[POIName] = []
+    for name in record.names:
+        cleaned = normalize_whitespace(name.value)
+        if cleaned:
+            language = (
+                name.language.strip()
+                if isinstance(name.language, str) and name.language.strip()
+                else None
+            )
+            names.append(
+                name.model_copy(update={"value": cleaned, "language": language})
+            )
+
+    addresses: list[Address] = []
+    for address in record.addresses:
+        addr_updates: dict[str, str | None] = {}
+        for field_name in (
+            "country",
+            "province",
+            "district",
+            "neighborhood",
+            "street",
+            "house_number",
+            "postal_code",
+            "formatted",
+        ):
+            raw_val = getattr(address, field_name)
+            if raw_val is not None:
+                cleaned = normalize_whitespace(raw_val)
+                addr_updates[field_name] = cleaned or None
+
+        components: list[AddressComponent] = []
+        for component in address.components:
+            cleaned_comp = normalize_whitespace(component.value)
+            if cleaned_comp:
+                components.append(component.model_copy(update={"value": cleaned_comp}))
+
+        if any(addr_updates.values()) or components:
+            addresses.append(
+                address.model_copy(
+                    update={
+                        **addr_updates,
+                        "components": components,
+                        "resolutions": [r.model_copy() for r in address.resolutions],
+                    }
+                )
+            )
+
+    contacts: list[ContactPoint] = []
+    for contact in record.contacts:
+        cleaned_contact = contact.value.strip()
+        if cleaned_contact:
+            contacts.append(contact.model_copy(update={"value": cleaned_contact}))
+
+    categories: list[SourceCategory] = []
+    for category in record.categories:
+        cleaned_label = normalize_whitespace(category.label)
+        cleaned_code = (
+            normalize_whitespace(category.code) if category.code is not None else None
+        )
+        cleaned_path = [
+            cleaned_seg
+            for seg in category.path
+            if (cleaned_seg := normalize_whitespace(seg))
+        ]
+        if cleaned_label or cleaned_code:
+            categories.append(
+                category.model_copy(
+                    update={
+                        "label": cleaned_label or (cleaned_code or ""),
+                        "code": cleaned_code or None,
+                        "path": cleaned_path,
+                    }
+                )
+            )
+
+    return record.model_copy(
+        update={
+            "names": names,
+            "addresses": addresses,
+            "contacts": contacts,
+            "categories": categories,
+        }
+    )
 
 
 def normalize_lookup_key(value: str) -> str:

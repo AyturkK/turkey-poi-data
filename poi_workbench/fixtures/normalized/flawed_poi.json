@@ -1,0 +1,64 @@
+{
+  "source_id": "osm_geofabrik_turkey",
+  "capture_id": "workbench-fixture-002",
+  "source_record_id": "node/999001",
+  "source_record_type": "node",
+  "names": [],
+  "addresses": [
+    {
+      "country": "TR",
+      "province": "Ankara",
+      "district": "Çeşme",
+      "neighborhood": null,
+      "street": null,
+      "house_number": null,
+      "postal_code": "35930",
+      "formatted": null,
+      "components": [
+        {
+          "source_field": "addr:city",
+          "value": "Edremit",
+          "component_type": null
+        }
+      ],
+      "resolutions": [
+        {
+          "status": "unresolved",
+          "source_id": "osm_geofabrik_turkey",
+          "source_field": "addr:city",
+          "original_value": "Edremit",
+          "resolved_value": null,
+          "concept_type": "district",
+          "reason": "ambiguous_value",
+          "code_system": "tr_admin_name",
+          "rule": "osm.addr_city.district_name",
+          "reference_version": "2025"
+        }
+      ]
+    }
+  ],
+  "contacts": [
+    {
+      "contact_type": "email",
+      "value": "gecersiz-eposta",
+      "label": null
+    }
+  ],
+  "categories": [],
+  "geometry": {
+    "type": "Point",
+    "coordinates": [
+      26.3725,
+      38.3236
+    ],
+    "geometries": null
+  },
+  "source_updated_at": null,
+  "retrieved_at": "2026-11-23T22:49:03Z",
+  "source_attributes": {
+    "addr:country": "TR",
+    "addr:province": "Ankara",
+    "addr:district": "Çeşme",
+    "addr:city": "Edremit"
+  }
+}

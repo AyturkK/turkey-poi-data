@@ -14,3 +14,5 @@ __pycache__/
 _scratch/
 
 temp/
+
+poi_workbench/output/*.json

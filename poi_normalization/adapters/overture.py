@@ -104,32 +104,51 @@ class OvertureNormalizer:
                     retrieved_at=retrieved_at,
                 )
 
+    def _build_structural_record(
+        self,
+        row: dict[str, Any],
+        capture: CaptureResult,
+        retrieved_at: datetime,
+        *,
+        clean_values: bool = True,
+    ) -> NormalizedRecord:
+        return NormalizedRecord(
+            source_id=capture.source_id,
+            capture_id=capture.capture_id,
+            source_record_id=str(row["id"]),
+            source_record_type="place",
+            names=self._map_names(row.get("names"), clean_values=clean_values),
+            addresses=self._map_addresses(
+                row.get("addresses"), clean_values=clean_values
+            ),
+            contacts=self._map_contacts(
+                phones=row.get("phones"),
+                websites=row.get("websites"),
+                socials=row.get("socials"),
+                clean_values=clean_values,
+            ),
+            categories=self._map_categories(
+                taxonomy=row.get("taxonomy"),
+                basic_category=row.get("basic_category"),
+                clean_values=clean_values,
+            ),
+            geometry=self._map_geometry(row.get("geometry")),
+            source_updated_at=self._map_source_updated_at(row.get("sources")),
+            retrieved_at=retrieved_at,
+            source_attributes=self._map_source_attributes(row),
+        )
+
     def _normalize_row(
         self,
         row: dict[str, Any],
         capture: CaptureResult,
         retrieved_at: datetime,
     ) -> NormalizedRecord:
-        record = NormalizedRecord(
-            source_id=capture.source_id,
-            capture_id=capture.capture_id,
-            source_record_id=str(row["id"]),
-            source_record_type="place",
-            names=self._map_names(row.get("names")),
-            addresses=self._map_addresses(row.get("addresses")),
-            contacts=self._map_contacts(
-                phones=row.get("phones"),
-                websites=row.get("websites"),
-                socials=row.get("socials"),
-            ),
-            categories=self._map_categories(
-                taxonomy=row.get("taxonomy"),
-                basic_category=row.get("basic_category"),
-            ),
-            geometry=self._map_geometry(row.get("geometry")),
-            source_updated_at=self._map_source_updated_at(row.get("sources")),
+        record = self._build_structural_record(
+            row=row,
+            capture=capture,
             retrieved_at=retrieved_at,
-            source_attributes=self._map_source_attributes(row),
+            clean_values=True,
         )
 
         if not record.addresses:
@@ -143,15 +162,21 @@ class OvertureNormalizer:
         return apply_semantic_normalization(record, profile=profile)
 
     @classmethod
-    def _map_names(cls, names_data: Mapping[str, Any] | None) -> list[POIName]:
+    def _map_names(
+        cls,
+        names_data: Mapping[str, Any] | None,
+        *,
+        clean_values: bool = True,
+    ) -> list[POIName]:
         if not isinstance(names_data, Mapping):
             return []
 
         names: list[POIName] = []
+        clean = normalize_whitespace if clean_values else (lambda v: v)
 
         primary = names_data.get("primary")
-        if isinstance(primary, str) and (cleaned_primary := normalize_whitespace(primary)):
-            names.append(POIName(value=cleaned_primary, name_type="primary"))
+        if isinstance(primary, str) and primary.strip():
+            names.append(POIName(value=clean(primary), name_type="primary"))
 
         common = names_data.get("common")
         if isinstance(common, Mapping):
@@ -164,11 +189,13 @@ class OvertureNormalizer:
             if len(pair) != 2:
                 continue
             language, value = pair
-            if isinstance(value, str) and (cleaned_value := normalize_whitespace(value)):
+            if isinstance(value, str) and value.strip():
                 names.append(
                     POIName(
-                        value=cleaned_value,
-                        language=language.strip()
+                        value=clean(value),
+                        language=(
+                            language.strip() if clean_values else language
+                        )
                         if isinstance(language, str) and language.strip()
                         else None,
                         name_type="localized",
@@ -179,17 +206,15 @@ class OvertureNormalizer:
             if not isinstance(rule, Mapping):
                 continue
             value = rule.get("value")
-            if not isinstance(value, str) or not (
-                cleaned_value := normalize_whitespace(value)
-            ):
+            if not isinstance(value, str) or not value.strip():
                 continue
             language = rule.get("language")
             variant = rule.get("variant")
             name_type = NAME_VARIANT_MAP.get(variant, variant or "alternative")
             names.append(
                 POIName(
-                    value=cleaned_value,
-                    language=language.strip()
+                    value=clean(value),
+                    language=(language.strip() if clean_values else language)
                     if isinstance(language, str) and language.strip()
                     else None,
                     name_type=name_type,
@@ -199,9 +224,16 @@ class OvertureNormalizer:
         return names
 
     @classmethod
-    def _map_single_address(cls, address_data: Mapping[str, Any]) -> Address | None:
+    def _map_single_address(
+        cls,
+        address_data: Mapping[str, Any],
+        *,
+        clean_values: bool = True,
+    ) -> Address | None:
         if not isinstance(address_data, Mapping):
             return None
+
+        clean = normalize_whitespace if clean_values else (lambda v: v)
 
         # Map fields whose meanings are unambiguous.
         field_map = {
@@ -211,10 +243,10 @@ class OvertureNormalizer:
         }
 
         values = {
-            target_field: cleaned
+            target_field: clean(address_data[source_field])
             for target_field, source_field in field_map.items()
             if isinstance(address_data.get(source_field), str)
-            and (cleaned := normalize_whitespace(address_data[source_field]))
+            and address_data[source_field].strip()
         }
 
         # Preserve ambiguous administrative fields without assigning
@@ -222,11 +254,11 @@ class OvertureNormalizer:
         components = [
             AddressComponent(
                 source_field=source_field,
-                value=cleaned,
+                value=clean(address_data[source_field]),
             )
             for source_field in ("locality", "region")
             if isinstance(address_data.get(source_field), str)
-            and (cleaned := normalize_whitespace(address_data[source_field]))
+            and address_data[source_field].strip()
         ]
 
         if not values and not components:
@@ -235,14 +267,19 @@ class OvertureNormalizer:
         return Address(**values, components=components)
 
     @classmethod
-    def _map_addresses(cls, addresses: Any) -> list[Address]:
+    def _map_addresses(
+        cls,
+        addresses: Any,
+        *,
+        clean_values: bool = True,
+    ) -> list[Address]:
         normalized_addresses = []
 
         for address_data in cls._as_list(addresses):
             if not isinstance(address_data, Mapping):
                 continue
 
-            address = cls._map_single_address(address_data)
+            address = cls._map_single_address(address_data, clean_values=clean_values)
 
             if address is not None:
                 normalized_addresses.append(address)
@@ -255,27 +292,29 @@ class OvertureNormalizer:
         phones: Iterable[str] | None,
         websites: Iterable[str] | None,
         socials: Iterable[str] | None,
+        *,
+        clean_values: bool = True,
     ) -> list[ContactPoint]:
         contacts: list[ContactPoint] = []
+        trim = (lambda v: v.strip()) if clean_values else (lambda v: v)
 
         for value in cls._as_list(phones):
             if isinstance(value, str) and value.strip():
-                contacts.append(ContactPoint(contact_type="phone", value=value.strip()))
+                contacts.append(ContactPoint(contact_type="phone", value=trim(value)))
 
         for value in cls._as_list(websites):
             if isinstance(value, str) and value.strip():
                 contacts.append(
-                    ContactPoint(contact_type="website", value=value.strip())
+                    ContactPoint(contact_type="website", value=trim(value))
                 )
 
         for value in cls._as_list(socials):
             if isinstance(value, str) and value.strip():
-                cleaned = value.strip()
                 contacts.append(
                     ContactPoint(
                         contact_type="social",
-                        value=cleaned,
-                        label=cls._infer_social_label(cleaned),
+                        value=trim(value),
+                        label=cls._infer_social_label(value.strip()),
                     )
                 )
 
@@ -298,20 +337,24 @@ class OvertureNormalizer:
         cls,
         taxonomy: Mapping[str, Any] | None,
         basic_category: str | None,
+        *,
+        clean_values: bool = True,
     ) -> list[SourceCategory]:
         categories: list[SourceCategory] = []
         seen_codes: set[str] = set()
+        clean = normalize_whitespace if clean_values else (lambda v: v)
 
         if isinstance(taxonomy, Mapping):
             primary = taxonomy.get("primary")
             raw_hierarchy = cls._as_list(taxonomy.get("hierarchy"))
             hierarchy = [
-                cleaned
+                clean(item)
                 for item in raw_hierarchy
-                if isinstance(item, str) and (cleaned := normalize_whitespace(item))
+                if isinstance(item, str) and item.strip()
             ]
 
-            if isinstance(primary, str) and (code := normalize_whitespace(primary)):
+            if isinstance(primary, str) and primary.strip():
+                code = clean(primary)
                 categories.append(
                     SourceCategory(
                         scheme="overture",
@@ -320,14 +363,15 @@ class OvertureNormalizer:
                         path=hierarchy or [code],
                     )
                 )
-                seen_codes.add(code)
+                seen_codes.add(primary.strip())
 
             for alt in cls._as_list(taxonomy.get("alternates")):
                 if (
                     isinstance(alt, str)
-                    and (code := normalize_whitespace(alt))
-                    and code not in seen_codes
+                    and alt.strip()
+                    and alt.strip() not in seen_codes
                 ):
+                    code = clean(alt)
                     categories.append(
                         SourceCategory(
                             scheme="overture",
@@ -336,13 +380,14 @@ class OvertureNormalizer:
                             path=[code],
                         )
                     )
-                    seen_codes.add(code)
+                    seen_codes.add(alt.strip())
 
         if (
             not categories
             and isinstance(basic_category, str)
-            and (code := normalize_whitespace(basic_category))
+            and basic_category.strip()
         ):
+            code = clean(basic_category)
             categories.append(
                 SourceCategory(
                     scheme="overture",

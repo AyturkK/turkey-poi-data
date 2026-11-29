@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6" generator="poi_workbench">
+  <node id="1001" lat="38.2854" lon="26.3768" timestamp="2026-10-15T14:20:00Z">
+    <tag k="name" v="  Alaçatı   Sofrası  "/>
+    <tag k="name:en" v="Alacati Table"/>
+    <tag k="name:signed" v="no"/>
+    <tag k="amenity" v="restaurant"/>
+    <tag k="cuisine" v="turkish"/>
+    <tag k="addr:country" v="TR"/>
+    <tag k="addr:city" v="İZMİR"/>
+    <tag k="addr:district" v="cesme"/>
+    <tag k="addr:street" v="  Kemalpaşa   Caddesi  "/>
+    <tag k="addr:postcode" v="35930"/>
+    <tag k="phone" v="  +90 232 716 00 00  "/>
+  </node>
+</osm>
