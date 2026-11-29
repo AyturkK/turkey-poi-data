@@ -9,7 +9,14 @@ description = "POI source collection and profiling tools for Türkiye"
 requires-python = ">=3.10"
 
 [tool.setuptools.packages.find]
-include = ["poi_acquisition*", "poi_dashboard*", "poi_enrichment*", "poi_normalization*", "poi_sources*"]
+include = [
+    "poi_acquisition*",
+    "poi_dashboard*",
+    "poi_enrichment*",
+    "poi_normalization*",
+    "poi_quality*",
+    "poi_sources*",
+]
 
 
 [project.optional-dependencies]
@@ -31,6 +38,7 @@ branch = true
 source = [
     "poi_acquisition",
     "poi_normalization",
+    "poi_quality",
     "poi_enrichment",
 ]
 
