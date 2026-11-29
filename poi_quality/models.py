@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from datetime import datetime
 from typing import Any, Literal
 
@@ -65,6 +66,18 @@ class QualityContext(QualityModel):
         if value is None:
             return None
         min_lon, min_lat, max_lon, max_lat = value
+        if not all(math.isfinite(coord) for coord in value):
+            raise ValueError(
+                "expected_bounds coordinates must be finite numbers (no NaN or inf)."
+            )
+        if not (-180.0 <= min_lon <= 180.0 and -180.0 <= max_lon <= 180.0):
+            raise ValueError(
+                "expected_bounds longitude values must be within [-180, 180]."
+            )
+        if not (-90.0 <= min_lat <= 90.0 and -90.0 <= max_lat <= 90.0):
+            raise ValueError(
+                "expected_bounds latitude values must be within [-90, 90]."
+            )
         if min_lon >= max_lon or min_lat >= max_lat:
             raise ValueError(
                 "expected_bounds must satisfy min_lon < max_lon and min_lat < max_lat."
