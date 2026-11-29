@@ -14,3 +14,28 @@ __pycache__/
 _scratch/
 
 temp/
+
+poi_workbench/output/*.json
+
+# Test and lint caches
+.pytest_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Python build artifacts
+build/
+dist/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Temporary
+# Locally generated acquisition metadata
+data/manifest.json
+data/source_state.json
