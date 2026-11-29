@@ -35,7 +35,6 @@ dist/
 .DS_Store
 Thumbs.db
 
-# Temporary
-# Locally generated acquisition metadata
+# Locally generated acquisition metadata (subject-to-change)
 data/manifest.json
 data/source_state.json

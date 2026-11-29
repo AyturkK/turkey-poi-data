@@ -7,6 +7,17 @@ name = "turkey-poi-data"
 version = "0.1.0"
 description = "POI source collection and profiling tools for Türkiye"
 requires-python = ">=3.10"
+dependencies = [
+    "osmium>=4.0,<5",
+    "streamlit>=1.40,<2",
+    "pandas>=2.2,<4",
+    "duckdb>=1.1,<3",
+    "pyarrow>=18,<27",
+    "openai>=1.68,<3",
+    "pydantic>=2.8,<3",
+    "python-dotenv>=1.0,<2",
+    "requests>=2.32,<3",
+]
 
 [tool.setuptools.packages.find]
 include = [
@@ -19,12 +30,19 @@ include = [
     "poi_workbench*",
 ]
 
+[tool.setuptools.package-data]
+poi_normalization = ["reference_data/*.json"]
 
 [project.optional-dependencies]
 dev = [
     "pytest>=9,<10",
     "pytest-cov>=6,<8",
     "ruff>=0.17,<0.18",
+]
+
+notebook = [
+    "ipykernel>=6.29,<8",
+    "matplotlib>=3.9,<4",
 ]
 
 [tool.pytest.ini_options]
