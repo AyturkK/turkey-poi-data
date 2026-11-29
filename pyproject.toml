@@ -16,6 +16,7 @@ include = [
     "poi_normalization*",
     "poi_quality*",
     "poi_sources*",
+    "poi_workbench*",
 ]
 
 
