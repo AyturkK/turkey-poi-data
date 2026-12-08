@@ -226,40 +226,53 @@ class OSMNormalizer:
         )
         return apply_semantic_normalization(record, profile=profile)
 
+
     @staticmethod
-    def _map_names(tags: dict[str, str]) -> list[POIName]:
+    def _map_names(tags: dict[str, str], *, clean_values: bool = True) -> list[POIName]:
         names = []
+        clean = normalize_whitespace if clean_values else (lambda v: v)
+
+        name_types = {
+            "name": "primary",
+            "official_name": "official",
+            "short_name": "short",
+            "alt_name": "alternative",
+        }
 
         for key, value in tags.items():
             if not value:
                 continue
 
-            if key in {"name", "official_name", "short_name", "alt_name"}:
-                name_type = {
-                    "name": "primary",
-                    "official_name": "official",
-                    "short_name": "short",
-                    "alt_name": "alternative",
-                }[key]
+            if key in name_types:
+                for name in value.split(";"):
+                    if name.strip():
+                        names.append(
+                            POIName(
+                                value=clean(name),
+                                name_type=name_types[key],
+                            )
+                        )
+
+            elif key.startswith(("name:", "alt_name:")):
+                prefix, language = key.split(":", 1)
+
+                if not LANGUAGE_TAG_PATTERN.fullmatch(language):
+                    continue
+
+                if not value.strip():
+                    continue
+
+                name_type = "localized" if prefix == "name" else "alternative"
 
                 for name in value.split(";"):
-                    name = normalize_whitespace(name)
-
-                    if name:
-                        names.append(POIName(value=name, name_type=name_type))
-
-            elif key.startswith("name:"):
-                language = key.split(":", 1)[1]
-                cleaned_value = normalize_whitespace(value)
-
-                if cleaned_value and LANGUAGE_TAG_PATTERN.fullmatch(language):
-                    names.append(
-                        POIName(
-                            value=cleaned_value,
-                            language=language,
-                            name_type="localized",
+                    if name.strip():
+                        names.append(
+                            POIName(
+                                value=clean(name),
+                                language=language,
+                                name_type=name_type,
+                            )
                         )
-                    )
 
         return names
 

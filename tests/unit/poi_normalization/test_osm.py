@@ -685,3 +685,24 @@ def test_treats_missing_osm_timestamp_as_none(tmp_path: Path):
     assert len(records) == 1
     assert records[0].source_record_id == "node/1"
     assert records[0].source_updated_at is None
+
+def test_map_names_supports_language_specific_alternative_names():
+    tags = {
+        "name": "İskenderun",
+        "alt_name": "Alexandretta;Scanderoon",
+        "alt_name:ml": "അലക്സാണ്ട്രെറ്റ;മറ്റൊരു പേര്",
+    }
+
+    names = OSMNormalizer._map_names(tags)
+
+    assert len(names) == 5
+
+    assert names[0].name_type == "primary"
+
+    assert names[1].value == "Alexandretta"
+    assert names[1].name_type == "alternative"
+    assert names[1].language is None
+
+    assert names[3].value == "അലക്സാണ്ട്രെറ്റ"
+    assert names[3].name_type == "alternative"
+    assert names[3].language == "ml"
