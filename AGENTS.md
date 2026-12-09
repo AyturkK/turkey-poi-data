@@ -2,9 +2,9 @@
 
 ## Türkiye POI Veri Seti Oluşturma Sistemi
 
-Bu projenin çıktısı; Türkiye'nin yerel özelliklerini yansıtan hiyerarşik bir taksonomi ağacı oluşturan ve taksonomiye poi ataması yapan bir sistem'in girdisi olacaktır. Yani bu sistem, Türkiye'deki POI'lerden oluşan bir veri seti oluşturacaktır.
+Bu projenin çıktısı; Türkiye'nin yerel özelliklerini yansıtan hiyerarşik bir taksonomi ağacı oluşturan ve taksonomiye poi ataması yapan bir sistem'in girdisi olacaktır. Yani bu sistem, Türkiye'deki turizm POI'lerinden oluşan bir veri seti oluşturacaktır.
 
-Öncelikli POI'ler; Türkiye'nin yerel özelliklerini yansıtanlar, turist ilgisi çekebilecek yerler ve yeme & içme kategorisidir. Bu öncelikli POI'ler hakkında daha ayrıntılı bilgi toplanacaktır. Örneğin restoranlar için güncel menü bulunması ve işlenip yorumlanması. Ancak bunun yanında, oluşturulacak veri setinin Türkiye genelindeki POI'ler için kapsamlı olması adına, öncelikli kategoriler kadar ayrıntılı ve önemli olmasa da diğer tipteki POI'ler de toplanacaktır.
+Bu veri seti özellikle turizm POI'lerine odaklanmaktadır. Turizm kavramı ise akademik temellere dayandırılmalıdır.
 
 ## İşleyiş
 Low, Tekler & Cheah (2021) – An End-to-End Point of Interest (POI) Conflation Framework çalışmasından esinlenilmiştir. Bu çalışmanın önerdiği pipeline yaklaşık olarak:
