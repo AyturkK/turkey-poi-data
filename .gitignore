@@ -3,6 +3,7 @@
 data/raw/
 data/processed/
 data/state/
+data/sources/*/generated/
 data/logs/
 .venv/
 .env
