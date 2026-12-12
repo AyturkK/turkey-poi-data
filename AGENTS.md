@@ -6,6 +6,10 @@ Bu projenin çıktısı; Türkiye'nin yerel özelliklerini yansıtan hiyerarşik
 
 Bu veri seti özellikle turizm POI'lerine odaklanmaktadır. Turizm kavramı ise akademik temellere dayandırılmalıdır.
 
+## Veri Toplama Genel Kuralı
+
+Yalnızca POI kayıtları toplanmaz; POI'leri tanımlayan, birbirinden ayıran, gruplandıran ve aralarındaki ilişkileri açıklayan veriler (kavramsal tanımlar, kaynakların kendi sınıflandırmaları, tematik gruplar vb.) de abartıya kaçmadan toplanır. Ancak çekirdek POI verisi ile bu tamamlayıcı veriler birbirinden ayrı veri katmanlarında tutulur.
+
 ## İşleyiş
 Low, Tekler & Cheah (2021) – An End-to-End Point of Interest (POI) Conflation Framework çalışmasından esinlenilmiştir. Bu çalışmanın önerdiği pipeline yaklaşık olarak:
 
