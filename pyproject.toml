@@ -20,8 +20,11 @@ dependencies = [
     "pydantic>=2.8,<3",
     "python-dotenv>=1.0,<2",
     "requests>=2.32,<3",
+    "beautifulsoup4>=4.12,<5",
+    "lxml>=5,<7",
     "geopandas>=1.0,<2",
     "pywin32>=306,<400",
+    "pathvalidate>=3.2,<4",
 ]
 
 [tool.setuptools.packages.find]
