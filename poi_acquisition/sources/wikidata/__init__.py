@@ -8,9 +8,9 @@ from poi_acquisition.sources.wikidata.client import (
 )
 
 __all__ = [
-    "BoundingBox",
     "WIKIDATA_SPARQL_ENDPOINT",
     "WIKIDATA_TURKEY_BBOX",
+    "BoundingBox",
     "WikidataSparqlClient",
     "extract_qid",
 ]
