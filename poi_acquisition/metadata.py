@@ -6,6 +6,7 @@ import json
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -35,6 +36,8 @@ class DatasetMetadata(BaseModel):
     prepared_at: datetime | None = None
     dataset_updated_at: str | None = None
     dataset_updated_at_source: str | None = None
+    record_updated_at_field: str | None = None
+    record_updated_at_field_source: str | None = None
     sensitive_file: str | None = None
     sensitive_fields: list[str] = Field(default_factory=list)
     records: dict[str, RecordUpdateInfo] = Field(default_factory=dict)
@@ -79,21 +82,35 @@ def parse_http_datetime(header_value: str | None) -> str | None:
 def resolve_record_metadata(
     dataset_metadata: DatasetMetadata,
     record_key: str | None = None,
+    record: dict[str, Any] | None = None,
 ) -> ResolvedRecordMetadata:
     """Resolve temporal metadata for one record without conflating date levels."""
     record_info = (
         dataset_metadata.records.get(record_key) if record_key is not None else None
     )
+    record_updated_at: str | None = None
+    record_updated_at_source: str | None = None
+
+    if record_info is not None and record_info.record_updated_at is not None:
+        record_updated_at = record_info.record_updated_at
+        record_updated_at_source = record_info.record_updated_at_source
+    elif record is not None and dataset_metadata.record_updated_at_field:
+        raw_val = record.get(dataset_metadata.record_updated_at_field)
+        if raw_val is not None and str(raw_val).strip():
+            record_updated_at = str(raw_val).strip()
+            record_updated_at_source = (
+                dataset_metadata.record_updated_at_field_source
+                or f"record_field:{dataset_metadata.record_updated_at_field}"
+            )
+
     return ResolvedRecordMetadata(
         source_id=dataset_metadata.source_id,
         retrieved_at=dataset_metadata.retrieved_at,
         prepared_at=dataset_metadata.prepared_at,
         dataset_updated_at=dataset_metadata.dataset_updated_at,
         dataset_updated_at_source=dataset_metadata.dataset_updated_at_source,
-        record_updated_at=record_info.record_updated_at if record_info else None,
-        record_updated_at_source=(
-            record_info.record_updated_at_source if record_info else None
-        ),
+        record_updated_at=record_updated_at,
+        record_updated_at_source=record_updated_at_source,
     )
 
 

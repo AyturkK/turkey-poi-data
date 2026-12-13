@@ -58,6 +58,28 @@ def test_dataset_metadata_tracks_sensitive_sidecar_declaration(tmp_path: Path) -
     ]
 
 
+def test_resolve_record_metadata_supports_native_record_date_field() -> None:
+    dataset_meta = DatasetMetadata(
+        source_id="wikidata",
+        dataset_updated_at="2026-12-09",
+        dataset_updated_at_source="sparql_dump_date",
+        record_updated_at_field="date_modified",
+        record_updated_at_field_source="wikidata_schema_dateModified",
+    )
+    row_with_date = {"qid": "Q123", "date_modified": "2024-03-18T10:00:00Z"}
+    row_without_date = {"qid": "Q456", "date_modified": None}
+
+    resolved_1 = resolve_record_metadata(dataset_meta, "Q123", record=row_with_date)
+    assert resolved_1.record_updated_at == "2024-03-18T10:00:00Z"
+    assert resolved_1.record_updated_at_source == "wikidata_schema_dateModified"
+    assert resolved_1.dataset_updated_at == "2026-12-09"
+
+    resolved_2 = resolve_record_metadata(dataset_meta, "Q456", record=row_without_date)
+    assert resolved_2.record_updated_at is None
+    assert resolved_2.record_updated_at_source is None
+    assert resolved_2.dataset_updated_at == "2026-12-09"
+
+
 def test_sparse_record_metadata_keeps_dataset_and_record_dates_separate() -> None:
     dataset_meta = DatasetMetadata(
         source_id="example_source",
