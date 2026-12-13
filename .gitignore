@@ -39,3 +39,6 @@ Thumbs.db
 # Locally generated acquisition metadata (subject-to-change)
 data/manifest.json
 data/source_state.json
+
+# Restricted PII / matching-only sidecars (never commit)
+*.sensitive.*

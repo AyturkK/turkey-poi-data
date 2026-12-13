@@ -35,6 +35,8 @@ class DatasetMetadata(BaseModel):
     prepared_at: datetime | None = None
     dataset_updated_at: str | None = None
     dataset_updated_at_source: str | None = None
+    sensitive_file: str | None = None
+    sensitive_fields: list[str] = Field(default_factory=list)
     records: dict[str, RecordUpdateInfo] = Field(default_factory=dict)
 
 

@@ -34,7 +34,28 @@ def test_dataset_metadata_roundtrip_preserves_null_update_dates(tmp_path: Path) 
     assert loaded == meta
     assert loaded.dataset_updated_at is None
     assert loaded.dataset_updated_at_source is None
+    assert loaded.sensitive_file is None
+    assert loaded.sensitive_fields == []
     assert loaded.records == {}
+
+
+def test_dataset_metadata_tracks_sensitive_sidecar_declaration(tmp_path: Path) -> None:
+    meta = DatasetMetadata(
+        source_id="tssf_diving_centers",
+        sensitive_file="diving_centers.sensitive.jsonl",
+        sensitive_fields=["authorized_person", "mobile", "guides", "instructors"],
+    )
+    meta_path = tmp_path / "diving_centers.meta.json"
+    write_metadata(meta_path, meta)
+
+    loaded = read_metadata(meta_path)
+    assert loaded.sensitive_file == "diving_centers.sensitive.jsonl"
+    assert loaded.sensitive_fields == [
+        "authorized_person",
+        "mobile",
+        "guides",
+        "instructors",
+    ]
 
 
 def test_sparse_record_metadata_keeps_dataset_and_record_dates_separate() -> None:
