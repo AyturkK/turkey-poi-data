@@ -5,6 +5,12 @@ from pathlib import Path
 import requests
 from shapely.geometry import mapping, shape
 
+from poi_acquisition.metadata import (
+    DatasetMetadata,
+    utc_now,
+    write_metadata,
+)
+
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 assert PROJECT_ROOT.name == "graduation_project_data"
 
@@ -137,6 +143,16 @@ OUTPUT_FILE.parent.mkdir(parents=True, exist_ok=True)
 
 with open(OUTPUT_FILE, "w", encoding="utf-8") as f:
     json.dump(output, f, ensure_ascii=False)
+
+write_metadata(
+    OUTPUT_FILE.with_name("ibb_cultural_heritage.meta.json"),
+    DatasetMetadata(
+        source_id="ibb_cultural_heritage",
+        source_url=BASE_URL,
+        retrieved_at=utc_now(),
+        prepared_at=utc_now(),
+    ),
+)
 
 print("\nİndirme tamamlandı!")
 print("Dosya:", OUTPUT_FILE)

@@ -5,6 +5,13 @@ from urllib.parse import parse_qs, unquote, urljoin, urlparse
 
 from bs4 import BeautifulSoup
 
+from poi_acquisition.metadata import (
+    DatasetMetadata,
+    infer_retrieved_at,
+    utc_now,
+    write_metadata,
+)
+
 from ._paths import DATA_DIR
 from .fetch import ABOUT_HTML_PATH, ABOUT_URL, BASE_URL
 from .fetch_details import cave_detail_path
@@ -248,6 +255,18 @@ def prepare_concepts() -> int:
 def prepare() -> tuple[int, int, list[str]]:
     caves_count, errors = prepare_caves()
     concepts_count = prepare_concepts()
+    meta_path = PROCESSED_DATA_DIR / "caves.meta.json"
+    write_metadata(
+        meta_path,
+        DatasetMetadata(
+            source_id="csb_caves",
+            source_url=ABOUT_URL,
+            retrieved_at=infer_retrieved_at(
+                (DATA_DIR / "generated" / "downloads").rglob("*")
+            ),
+            prepared_at=utc_now(),
+        ),
+    )
     return caves_count, concepts_count, errors
 
 

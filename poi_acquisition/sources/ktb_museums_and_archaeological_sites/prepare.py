@@ -1,3 +1,10 @@
+from poi_acquisition.metadata import (
+    DatasetMetadata,
+    infer_retrieved_at,
+    utc_now,
+    write_metadata,
+)
+
 from ._paths import DATA_DIR
 from .fetch import DOWNLOADED_FILE_PATH
 
@@ -150,3 +157,13 @@ if __name__ == "__main__":
     df.to_csv(PROCESSED_DATA_DIR / "mausoleums.csv", index=False)
 
     print("mauseloums.csv saved", flush=True)
+
+    write_metadata(
+        PROCESSED_DATA_DIR / "museums_and_archaeological_sites.meta.json",
+        DatasetMetadata(
+            source_id="ktb_museums_and_archaeological_sites",
+            source_url="https://kvmgm.ktb.gov.tr/",
+            retrieved_at=infer_retrieved_at([DOWNLOADED_FILE_PATH]),
+            prepared_at=utc_now(),
+        ),
+    )

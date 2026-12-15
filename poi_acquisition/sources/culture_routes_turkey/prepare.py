@@ -4,6 +4,13 @@ from urllib.parse import urljoin, urlparse
 
 from bs4 import BeautifulSoup, Tag
 
+from poi_acquisition.metadata import (
+    DatasetMetadata,
+    infer_retrieved_at,
+    utc_now,
+    write_metadata,
+)
+
 from ._paths import DATA_DIR
 from .fetch import ABOUT_HTML_PATH, ABOUT_URL, ALL_ROUTES_HTML_PATH, ALL_ROUTES_URL
 from .fetch_details import route_detail_path
@@ -281,6 +288,18 @@ def prepare_routes() -> tuple[int, list[str]]:
 def prepare() -> tuple[int, int, list[str]]:
     routes_count, errors = prepare_routes()
     concepts_count = prepare_concepts_and_groups()
+    meta_path = PROCESSED_DATA_DIR / "routes.meta.json"
+    write_metadata(
+        meta_path,
+        DatasetMetadata(
+            source_id="culture_routes_turkey",
+            source_url="https://cultureroutesinturkey.com/tr/tum-rotalar/",
+            retrieved_at=infer_retrieved_at(
+                (DATA_DIR / "generated" / "downloads").rglob("*")
+            ),
+            prepared_at=utc_now(),
+        ),
+    )
     return routes_count, concepts_count, errors
 
 

@@ -5,6 +5,13 @@ from urllib.parse import parse_qs, urljoin, urlparse
 
 from bs4 import BeautifulSoup, Tag
 
+from poi_acquisition.metadata import (
+    DatasetMetadata,
+    infer_retrieved_at,
+    utc_now,
+    write_metadata,
+)
+
 from ._paths import DATA_DIR
 from .fetch import BASE_URL
 from .fetch_details import detail_file_path
@@ -201,6 +208,19 @@ def prepare() -> tuple[int, list[str]]:
 
     with open(PROCESSED_FILE_PATH, "w", encoding="utf-8") as out:
         out.writelines(json.dumps(record, ensure_ascii=False) + "\n" for record in records)
+
+    meta_path = PROCESSED_FILE_PATH.with_name("forest_parks.meta.json")
+    write_metadata(
+        meta_path,
+        DatasetMetadata(
+            source_id="ogm_forest_parks",
+            source_url="https://benimormanim.ogm.gov.tr/orman-parklari",
+            retrieved_at=infer_retrieved_at(
+                (DATA_DIR / "generated" / "downloads").rglob("*")
+            ),
+            prepared_at=utc_now(),
+        ),
+    )
 
     return len(records), errors
 

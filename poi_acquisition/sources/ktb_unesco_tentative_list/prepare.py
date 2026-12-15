@@ -4,6 +4,13 @@ from urllib.parse import urljoin
 import pandas as pd
 from bs4 import BeautifulSoup, Tag
 
+from poi_acquisition.metadata import (
+    DatasetMetadata,
+    infer_retrieved_at,
+    utc_now,
+    write_metadata,
+)
+
 from ._paths import DATA_DIR
 from .fetch import DOWNLOADED_FILE_PATH, PAGE_URL
 
@@ -112,6 +119,25 @@ def prepare() -> pd.DataFrame:
     records = _parse_tentative_list_html(html)
     df = pd.DataFrame(records)
     df.to_csv(PROCESSED_FILE_PATH, index=False, encoding="utf-8-sig")
+
+    years = [r["submission_year"] for r in records if r.get("submission_year")]
+    max_year = max(years) if years else None
+    write_metadata(
+        PROCESSED_FILE_PATH.with_name("unesco_tentative_list.meta.json"),
+        DatasetMetadata(
+            source_id="ktb_unesco_tentative_list",
+            source_url="https://kvmgm.ktb.gov.tr/tr-44395/dunya-miras-gecici-listesi.html",
+            retrieved_at=infer_retrieved_at([DOWNLOADED_FILE_PATH]),
+            prepared_at=utc_now(),
+            dataset_updated_at=str(max_year) if max_year is not None else None,
+            dataset_updated_at_source=(
+                "max_submission_year" if max_year is not None else None
+            ),
+            record_updated_at_field="submission_year",
+            record_updated_at_field_source="unesco_tentative_submission_year",
+        ),
+    )
+
     return df
 
 

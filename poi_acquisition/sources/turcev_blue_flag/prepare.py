@@ -5,6 +5,13 @@ from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup
 
+from poi_acquisition.metadata import (
+    DatasetMetadata,
+    infer_retrieved_at,
+    utc_now,
+    write_metadata,
+)
+
 from ._paths import DATA_DIR
 from .fetch import BASE_URL
 from .fetch_details import beach_detail_path, marina_detail_path
@@ -340,7 +347,7 @@ def _prepare_entity(
 
 
 def prepare() -> dict[str, tuple[int, list[str]]]:
-    return {
+    results = {
         "beaches": _prepare_entity(
             BEACHES_INDEX_PATH,
             "beach_id",
@@ -356,6 +363,32 @@ def prepare() -> dict[str, tuple[int, list[str]]]:
             MARINAS_OUTPUT_PATH,
         ),
     }
+
+    award_years: list[int] = []
+    for output_path in (BEACHES_OUTPUT_PATH, MARINAS_OUTPUT_PATH):
+        if output_path.is_file():
+            for line in output_path.read_text(encoding="utf-8").splitlines():
+                if not line.strip():
+                    continue
+                rec = json.loads(line)
+                award_years.extend(rec.get("award_years") or [])
+
+    max_year = max(award_years) if award_years else None
+    write_metadata(
+        PROCESSED_DATA_DIR / "blue_flag.meta.json",
+        DatasetMetadata(
+            source_id="turcev_blue_flag",
+            source_url="https://www.mavibayrak.org.tr/tr/",
+            retrieved_at=infer_retrieved_at(
+                (DATA_DIR / "generated" / "downloads").rglob("*")
+            ),
+            prepared_at=utc_now(),
+            dataset_updated_at=str(max_year) if max_year is not None else None,
+            dataset_updated_at_source="max_award_year" if max_year is not None else None,
+        ),
+    )
+
+    return results
 
 
 if __name__ == "__main__":

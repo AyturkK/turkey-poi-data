@@ -1,4 +1,8 @@
-from pathlib import Path
+from poi_acquisition.metadata import (
+    DatasetMetadata,
+    utc_now,
+    write_metadata,
+)
 
 from ._paths import DATA_DIR
 
@@ -48,6 +52,16 @@ if __name__ == "__main__":
         DOWNLOADED_FILE_PATH,
         index=False,
         encoding="utf-8-sig"
+    )
+
+    write_metadata(
+        DOWNLOADS_DIR / "private_museums.meta.json",
+        DatasetMetadata(
+            source_id="ktb_private_museums",
+            source_url=PAGE_URL,
+            retrieved_at=utc_now(),
+            prepared_at=utc_now(),
+        ),
     )
 
     print(f"Downloaded KTB Private Museums data to '{DOWNLOADED_FILE_PATH}'.")

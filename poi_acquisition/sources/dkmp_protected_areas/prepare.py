@@ -3,8 +3,15 @@ from pathlib import Path
 import pandas as pd
 import win32com.client
 
+from poi_acquisition.metadata import (
+    DatasetMetadata,
+    infer_retrieved_at,
+    utc_now,
+    write_metadata,
+)
+
 from ._paths import PROJECT_ROOT
-from .fetch import FILE_NAMES, DOWNLOADS_DIR
+from .fetch import DOWNLOADS_DIR, FILE_NAMES
 
 
 def read_excel_with_com(file_path, sheet_name):
@@ -247,6 +254,33 @@ def process_file(identifier: str, file_path: Path | str):
     df.to_csv(processed_dir / f"{identifier}.csv", index=False)
 
 
+def write_protected_areas_metadata() -> Path:
+    processed_dir = (
+        PROJECT_ROOT
+        / "data"
+        / "sources"
+        / "dkmp_protected_areas"
+        / "generated"
+        / "processed"
+    )
+    processed_dir.mkdir(parents=True, exist_ok=True)
+    meta_path = processed_dir / "protected_areas.meta.json"
+    write_metadata(
+        meta_path,
+        DatasetMetadata(
+            source_id="dkmp_protected_areas",
+            source_url="https://www.tarimorman.gov.tr/DKMP",
+            retrieved_at=infer_retrieved_at(
+                [DOWNLOADS_DIR / fname for fname in FILE_NAMES.values()]
+            ),
+            prepared_at=utc_now(),
+            dataset_updated_at="2025",
+            dataset_updated_at_source="filename_year",
+        ),
+    )
+    return meta_path
+
+
 if __name__ == "__main__":
     for identifier, file_name in FILE_NAMES.items():
         file_path = DOWNLOADS_DIR / file_name
@@ -260,3 +294,5 @@ if __name__ == "__main__":
             process_file(identifier, file_path)
         except Exception as e:
             print(f"Error processing {identifier}: {e}")
+
+    write_protected_areas_metadata()

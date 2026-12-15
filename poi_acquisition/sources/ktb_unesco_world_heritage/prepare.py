@@ -4,6 +4,13 @@ from urllib.parse import urljoin
 import pandas as pd
 from bs4 import BeautifulSoup, Tag
 
+from poi_acquisition.metadata import (
+    DatasetMetadata,
+    infer_retrieved_at,
+    utc_now,
+    write_metadata,
+)
+
 from ._paths import DATA_DIR
 from .fetch import DOWNLOADED_FILE_PATH, PAGE_URL
 
@@ -109,6 +116,25 @@ def prepare() -> pd.DataFrame:
     records = _parse_world_heritage_html(html)
     df = pd.DataFrame(records)
     df.to_csv(PROCESSED_FILE_PATH, index=False, encoding="utf-8-sig")
+
+    years = [r["inscription_year"] for r in records if r.get("inscription_year")]
+    max_year = max(years) if years else None
+    write_metadata(
+        PROCESSED_FILE_PATH.with_name("unesco_world_heritage.meta.json"),
+        DatasetMetadata(
+            source_id="ktb_unesco_world_heritage",
+            source_url="https://kvmgm.ktb.gov.tr/TR-44423/dunya-miras-listesi.html",
+            retrieved_at=infer_retrieved_at([DOWNLOADED_FILE_PATH]),
+            prepared_at=utc_now(),
+            dataset_updated_at=str(max_year) if max_year is not None else None,
+            dataset_updated_at_source=(
+                "max_inscription_year" if max_year is not None else None
+            ),
+            record_updated_at_field="inscription_year",
+            record_updated_at_field_source="unesco_inscription_year",
+        ),
+    )
+
     return df
 
 if __name__ == "__main__":

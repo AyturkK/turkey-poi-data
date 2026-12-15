@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -64,6 +65,14 @@ class ResolvedRecordMetadata(BaseModel):
 def utc_now() -> datetime:
     """Return the current UTC timestamp."""
     return datetime.now(timezone.utc)
+
+
+def infer_retrieved_at(paths: Iterable[Path]) -> datetime | None:
+    """Infer UTC retrieval timestamp from the newest existing file's mtime."""
+    mtimes = [p.stat().st_mtime for p in paths if p.is_file()]
+    if not mtimes:
+        return None
+    return datetime.fromtimestamp(max(mtimes), tz=timezone.utc)
 
 
 def parse_http_datetime(header_value: str | None) -> str | None:
