@@ -23,10 +23,20 @@ poi_acquisition/
   models.py       # İstek ve yakalama sonucu
   service.py      # Connector seçimi ve ortak edinim akışı
   storage.py      # Yakalama dosyası ve manifest yönetimi
-  connectors/     # Kaynak başına edinim adaptörleri
+  metadata.py     # Kaynak ve kayıt bazlı güncellik / provenance sidecar sözleşmesi
+  connectors/     # Büyük taban kaynaklar için edinim adaptörleri (OSM, Overture, GeoNames vb.)
+  sources/        # Kurumsal ve tematik turizm kaynak paketleri (fetch.py + çevrimdışı prepare.py)
 ```
 
-Notebook, CLI ve web arayüzü `poi_acquisition.service` API’sini çağırır. Kaynağa özel ağ ve biçim işlemleri connector içinde kalır.
+Notebook, CLI ve web arayüzü büyük taban kaynaklar için `poi_acquisition.service` API’sini çağırır.
+
+### Kurumsal ve tematik kaynak paketleri (`poi_acquisition/sources/<source_id>/`)
+
+Resmî envanterler, kültür/doğa rotaları ve tematik turizm kaynakları her kaynak için bağımsız bir paket olarak düzenlenir:
+
+- `fetch.py`: Ham sayfaları, API yanıtlarını veya belgeleri `data/sources/<source_id>/generated/downloads/` altına indirir ve edinim zamanını (`retrieved_at`) `*.meta.json` sidecar dosyasına yazar.
+- `prepare.py`: Ağ erişimi yapmadan yalnızca indirilen ham dosyalardan çalışır; kaynaktan çıkarılabilen yapılandırılmış ara çıktıları `data/sources/<source_id>/generated/processed/` altına üretir. Çekirdek POI kayıtları ile kavramsal/sınıflandırma kayıtları (`concepts_and_groups.jsonl` vb.) ayrı dosyalarda tutulur.
+- `poi_acquisition/metadata.py`: Veri seti düzeyi güncelleme tarihi (`dataset_updated_at`), kayıt düzeyi güncelleme tarihi (`record_updated_at`) ve bizim çekim tarihimiz (`retrieved_at`) birbirine karıştırılmadan `*.meta.json` sidecar dosyasında saklanır. Hassas kişisel veriler (ör. eşleştirmede kullanılabilecek kişi adları) ana çıktıya sızdırılmaz; `*.sensitive.*` yan dosyasında ayrılır.
 
 ## Uygulama sırası
 

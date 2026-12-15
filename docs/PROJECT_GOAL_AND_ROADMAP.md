@@ -1,24 +1,27 @@
 # Proje Hedefi ve Yol Haritası
 
-## Nihai hedef
+## Nihai hedef ve mimari aşamalar
 
-Türkiye’deki POI’leri kapsayan, mümkün olduğunca doğru, güncel, işlevli ve kaynakları izlenebilir bir veri kümesi oluşturmak. Veri kümesi hiyerarşik taksonomi geliştirmeyi ve POI’lere uygun kategori atamayı desteklemeli.
+Akademik literatürdeki turizm tanımına göre **tüm Türkiye'yi kapsayan ve turizm kapsamıyla sınırlı olan**, doğru, güncel ve kaynakları izlenebilir bir POI veri kümesi oluşturmak; ardından bu veri kümesi üzerinde Türkiye'nin yerel özelliklerini ve veri zenginliğini temsil eden, akademik olarak savunulabilir **hiyerarşik bir turizm taksonomisi üretmek ve POI ataması yapmak**.
 
-Projenin temel çıktısı bu veri kümesidir. Taksonomi üretme veya sınıflandırma sistemini geliştirmek, veri kümesini oluşturmaya katkı sağlamıyorsa başlı başına hedef değildir.
+Proje aynı depo içinde veri sözleşmesiyle ayrılan iki aşamalı modüler bir yapı izler:
+- **Aşama 1 — Veri Kümesi ve Conflation Katmanı (mevcut odak):** Ham kaynak edinimi, normalizasyon, tekilleştirme/birleştirme ve zenginleştirme adımlarıyla kanonik POI ve tamamlayıcı kavramsal veri kümesini üretir.
+- **Aşama 2 — Hiyerarşik Taksonomi ve Sınıflandırma Katmanı:** Ham kaynak adaptörlerine bağımlı olmadan yalnızca Aşama 1'in kanonik çıktısını girdi olarak alır; hiyerarşik turizm taksonomisini inşa eder ve POI'leri sınıflandırır.
 
-## Kapsam ve öncelikler
+Mevcut depo adı (`graduation_project_data`), modül isimleri ve ara şemalar donmuş nihai mimari kararlar değildir; gerçek dünya verisinin sorunları ve projenin ihtiyaçları doğrultusunda evrilmeye açıktır.
 
-Veri kümesi Türkiye'ye özgü özellik taşıyanları, işletmeleri, turist çekebilecek yerleri, doğal alanları, ulaşım noktalarını ve diğer anlamlı POI gruplarını kapsar. Mevcut kaynaklardaki düşük öncelikli kayıtlar, temel veri olarak işe yarıyorsa korunur; kapsamlı web araştırması ve ayrıntılı zenginleştirme önceliklere göre yapılır.
+## Kapsam ve sınırlar
 
-### Ayrıntılı veri toplanacak gruplar
+### Kapsam içi
 
-1. **Türkiye’nin yerel özelliklerini yansıtan POI’ler:** yöresel yemek ve ürünler, geleneksel pazarlar ve zanaatlar, yerel tarih ve kültürle ilişkili mekânlar. Yerellik tek bir kategori değildir; farklı POI kategorilerinde kanıtla desteklenen bir nitelik olarak değerlendirilir.
-2. **Yiyecek işletmeleri:** restoranlar başta olmak üzere kafe ve diğer yeme içme yerleri. Menü öğeleri, yemek odağı, mutfak türü, güncel ad ve işletme bağlantıları sınıflandırmaya katkı sağladığı ölçüde toplanır. Menüden çorba, balık veya burger ağırlığı gibi anlamlı uzmanlık sinyalleri çıkarılır.
-3. **Turist çekebilecek yerler:** kültürel, tarihî, turistik ve rekreasyon amaçlı POI’ler.
+1. **Çekirdek turizm POI'leri (Türkiye geneli):** Akademik turizm çerçevesine göre turistik çekim unsuru olan veya turizm karakteristik hizmeti sunan mekânlar — kültürel, tarihî, arkeolojik ve endüstriyel miras; doğal koruma alanları, mağaralar, dağlar, plajlar ve jeolojik miras; kültür, yürüyüş, bisiklet, dalış, kayak ve deniz turizmi noktaları; turistik anlam taşıyan yeme-içme, konaklama ve deneyim tesisleri.
+2. **Turistik veya yöresel-özgün yeme-içme mekânları:** Yeme-içme kategorisinde ya doğrudan turizm tanınırlığı olan (turizm belgeli tesisler, gastronomi rehberi seçkileri, bağ/zeytinyağı tadım noktaları, asırlık/tarihî işletmeler) **ya da** henüz turistik ünü olmasa bile Türkiye'ye/yöreye özgü bir yiyeceği, coğrafi işaretli ürünü veya yerel mutfak geleneğini temsil ettiği için potansiyel kültürel çekim değeri taşıyan işletmeler hedeflenir. Menü, mutfak türü ve yöresel uzmanlık sinyalleri sınıflandırmayı beslediği ölçüde toplanır.
+3. **Tamamlayıcı kavramsal ve sınıflandırma katmanı:** POI'leri tanımlayan, birbirinden ayıran ve gruplandıran veriler (kaynakların kendi kategori sistemleri, somut olmayan kültürel miras, coğrafi işaretler, yaratıcı şehirler, kavramsal tanımlar) çekirdek POI kayıtlarından **ayrı veri katmanlarında** tutulur.
 
-### Temel kapsamda korunacak gruplar
+### Kapsam dışı ve genel kaynakların rolü
 
-Doğal alanlar, ulaşım noktaları, kamu ve sağlık kurumları, hizmet ve diğer POI’ler; mevcut kaynakların sağladığı ad, konum, kategori ve ayırt edici özelliklerle kapsanır. Her gruba aynı ayrıntı veya araştırma maliyeti uygulanması gerekmez.
+- **Turizm dışı jenerik günlük mekânlar:** Kamu kurumları, hastaneler, okullar ile hem turistik tanınırlığı olmayan hem de Türkiye'ye/yöreye özgü kültürel bir ayırt edicilik taşımayan standart günlük tüketim işletmeleri (jenerik büfe/kantin, standart fast-food ve paket servis mutfakları vb.) nihai veri kümesinin kapsamı dışındadır.
+- **Genel taban kaynaklarının (OSM, Overture, GeoNames) rolü:** Bu kaynaklar tüm kayıtları doğrudan veri kümesine aktarmak için değil; küratörlü/resmî kaynaklarla eşleştirmek (entity matching), eksik öznitelikleri tamamlamak (fusion) ve Türkiye'ye özgü mutfak/kültür sinyali taşıyan yerel aday POI'leri seçici biçimde keşfetmek için referans havuzu olarak kullanılır.
 
 ## Veri ilkeleri
 

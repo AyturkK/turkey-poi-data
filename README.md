@@ -1,8 +1,18 @@
-# Türkiye POI veri toplama
+# Türkiye Turizm POI Veri Seti ve Hiyerarşik Taksonomi Sistemi
 
-Bu projenin çıktısı; Türkiye'nin yerel özelliklerini yansıtan hiyerarşik bir taksonomi ağacı oluşturan ve taksonomiye poi ataması yapan bir sistem'in girdisi olacaktır. Yani bu sistem, Türkiye'deki POI'lerden oluşan bir veri seti oluşturacaktır.
+Projenin nihai amacı; akademik literatürdeki turizm tanımına göre **tüm Türkiye'yi kapsayan ve turizm kapsamıyla sınırlı olan**, kaynağı ve güncelliği izlenebilir bir POI veri seti oluşturmak ve bu veri seti üzerinde Türkiye'nin yerel özelliklerini temsil eden, akademik olarak savunulabilir **hiyerarşik bir turizm taksonomisi üretip POI ataması yapmaktır**.
 
-Öncelikli POI'ler; Türkiye'nin yerel özelliklerini yansıtanlar, turist ilgisi çekebilecek yerler ve yeme & içme kategorisidir. Bu öncelikli POI'ler hakkında daha ayrıntılı bilgi toplanacaktır. Örneğin restoranlar için güncel menü bulunması ve işlenip yorumlanması. Ancak bunun yanında, oluşturulacak veri setinin Türkiye genelindeki POI'ler için kapsamlı olması adına, öncelikli kategoriler kadar ayrıntılı ve önemli olmasa da diğer tipteki POI'ler de toplanacaktır.
+Sistem aynı depo içinde veri sözleşmesiyle ayrılan iki modüler aşamadan oluşur:
+1. **Aşama 1 — Veri Seti ve Conflation Katmanı:** Kaynak edinimi, normalizasyon, tekilleştirme/fusion ve zenginleştirme ile kanonik POI ve tamamlayıcı kavramsal veri setini üretir.
+2. **Aşama 2 — Hiyerarşik Taksonomi ve Sınıflandırma Katmanı:** Aşama 1'in ürettiği kanonik veri setini girdi olarak alır; Türkiye'ye özgü hiyerarşik turizm taksonomisini inşa eder ve POI'leri sınıflandırır.
+
+*(Not: Mevcut depo/modül adları ve mimari yapı donmuş kararlar değildir; gerçek dünya verisinin ve projenin ihtiyaçlarına göre evrilmeye açıktır.)*
+
+## Veri Kapsamı
+
+- **Çekirdek POI katmanı:** Kültürel ve tarihî miras, doğal alanlar, rota ve aktivite noktaları ile doğrudan turistik anlam taşıyan veya Türkiye'ye/yöreye özgü kültürel-gastronomik özgünlük (potansiyel çekim değeri) barındıran yeme-içme, konaklama ve deneyim mekânları.
+- **Tamamlayıcı kavramsal katman:** POI'leri tanımlayan, ayıran ve gruplandıran kavramsal tanımlar, kaynakların kendi sınıflandırmaları ve bölgesel/tematik gruplar (çekirdek POI kayıtlarından ayrı katmanda tutulur).
+- **Kapsam dışı:** Hem turistik tanınırlığı olmayan hem de yerel-kültürel özgünlük taşımayan standart günlük işletme ve kurumlar (hastaneler, kamu daireleri, jenerik büfe/zincir/paket servis mutfakları vb.) nihai veri setine dahil edilmez. OSM ve Overture gibi genel kaynaklar ham döküm için değil; eşleştirme, öznitelik tamamlama ve yerel özgünlük sinyali taşıyan aday POI'leri seçici olarak yakalamak için referans havuzu olarak kullanılır.
 
 ## İşleyiş
 Low, Tekler & Cheah (2021) – An End-to-End Point of Interest (POI) Conflation Framework çalışmasından esinlenilmiştir. Bu çalışmanın önerdiği pipeline yaklaşık olarak:
@@ -47,10 +57,8 @@ Henüz birleştirilmemiş (fusion edilmemiş) kayıtların kalite durumunun beli
 Örneğin: koordinat geçerli mi, adres alanları tutarlı mı vs.
 
 ### poi_taxonomy
-Kaynak kategorilerini korumak.
-Basit ve gerekli kategori eşleştirmelerini yapmak.
-İhtiyaç duyulursa temel kategoriler atamak.
-Kapsamlı, Türkiye'ye özgü hiyerarşik taksonomi oluşturma ve sınıflandırma işini ayrı sisteme bırakmak. (Çünkü bu sorumluluk zaten bu sistemin çıktısını kullanacak, en başta bahsettiğimiz sisteme ait.)
+Conflation hattı içinde kaynak kategorilerini korumak ve eşleştirme/birleştirme için gereken temel kategori eşleştirmelerini yapmak.
+Kapsamlı, Türkiye'ye özgü nihai hiyerarşik taksonomi üretimi ve POI sınıflandırma işi bu modülde değil, kanonik veri setini tüketen **Aşama 2** katmanında yapılır.
 
 ### poi_matching
 Aynı gerçek dünya varlığına ait farklı kayıtların belirlenmesi

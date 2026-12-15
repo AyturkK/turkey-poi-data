@@ -1,14 +1,20 @@
 # AGENTS.md
 
-## Türkiye POI Veri Seti Oluşturma Sistemi
+## Türkiye Turizm POI Veri Seti ve Hiyerarşik Taksonomi Sistemi
 
-Bu projenin çıktısı; Türkiye'nin yerel özelliklerini yansıtan hiyerarşik bir taksonomi ağacı oluşturan ve taksonomiye poi ataması yapan bir sistem'in girdisi olacaktır. Yani bu sistem, Türkiye'deki turizm POI'lerinden oluşan bir veri seti oluşturacaktır.
+### Nihai Amaç ve İki Aşamalı Yapı
+Projenin nihai amacı; akademik literatürdeki turizm tanımına göre **tüm Türkiye'yi kapsayan ve turizm kapsamıyla sınırlı olan** bir POI veri seti üzerinde, Türkiye'nin yerel özelliklerini ve veri zenginliğini iyi temsil eden, akademik olarak savunulabilir **hiyerarşik bir turizm taksonomisi oluşturmak ve POI ataması yapmaktır**.
 
-Bu veri seti özellikle turizm POI'lerine odaklanmaktadır. Turizm kavramı ise akademik temellere dayandırılmalıdır.
+Bu depo tek çatı altında birbirinden veri sözleşmesiyle ayrılan iki modüler aşamadan oluşur:
+- **Aşama 1 — Veri Seti ve Conflation Katmanı (mevcut odak):** Farklı kaynaklardan Türkiye geneli turizm POI'lerini ve tamamlayıcı kavramsal verileri toplar, normalize eder, eşleştirir ve birleştirerek kanonik veri setini üretir.
+- **Aşama 2 — Hiyerarşik Taksonomi ve Sınıflandırma Katmanı:** Ham kaynak adaptörlerine doğrudan bağımlı olmadan yalnızca Aşama 1'in ürettiği kanonik POI + kavram çıktısını tüketir; nihai Türkiye turizm taksonomisini üretir ve POI atamasını yapar.
 
-## Veri Toplama Genel Kuralı
+> **Mimari ve isimlendirme notu:** Depo adı (`graduation_project_data`), paket adı ve mevcut modül yapısı projenin erken döneminden kalmadır; projenin yalnızca veri toplamayla sınırlı olduğu anlamına gelmez. Mevcut yapı kesinleşmiş katı mimari kararlar değil, gerçek dünya verisinin sorunları ve projenin ihtiyaçları doğrultusunda evrilmeye açık mühendislik kararlarıdır.
 
-Yalnızca POI kayıtları toplanmaz; POI'leri tanımlayan, birbirinden ayıran, gruplandıran ve aralarındaki ilişkileri açıklayan veriler (kavramsal tanımlar, kaynakların kendi sınıflandırmaları, tematik gruplar vb.) de abartıya kaçmadan toplanır. Ancak çekirdek POI verisi ile bu tamamlayıcı veriler birbirinden ayrı veri katmanlarında tutulur.
+### Veri Kapsamı: Ne Topluyoruz, Ne Toplamıyoruz?
+- **Kapsam İçi (Çekirdek POI Katmanı):** Akademik turizm literatürüne göre doğrudan turistik çekim unsuru / turizm karakteristik hizmeti olan **veya** henüz turistik ünü olmasa bile Türkiye'ye/yöreye özgü kültürel, tarihsel ya da gastronomik özgünlük taşıdığı için potansiyel çekim değeri barındıran Türkiye geneli POI'ler (kültürel ve tarihî miras, doğal alanlar, rota ve aktivite noktaları, turistik veya yöresel-özgün yeme-içme, konaklama ve deneyim mekânları).
+- **Kapsam İçi (Tamamlayıcı Kavramsal Katman):** Yalnızca POI kayıtları toplanmaz; POI'leri tanımlayan, birbirinden ayıran, gruplandıran ve aralarındaki ilişkileri açıklayan veriler (kavramsal tanımlar, kaynakların kendi sınıflandırmaları, coğrafi işaretler, tematik/bölgesel gruplar vb.) de abartıya kaçmadan toplanır. Çekirdek POI verisi ile bu tamamlayıcı veriler **ayrı veri katmanlarında** tutulur.
+- **Kapsam Dışı (Turizm Dışı Jenerik Mekânlar):** Hem doğrudan turistik tanınırlığı olmayan hem de Türkiye'ye/yöreye özgü kültürel bir ayırt edicilik taşımayan standart günlük/rutin mekânlar (kamu daireleri, hastaneler, okullar, standart zincir/büfe/kantin ve paket servis mutfakları vb.) nihai veri setinin hedefi değildir. **OSM ve Overture** gibi genel kaynaklar tüm kayıtları doğrudan veri setine dökmek için değil; küratörlü kaynaklarla eşleştirme/zenginleştirme yapmak ve yerel-kültürel özgünlük sinyali taşıyan aday POI'leri seçici biçimde keşfetmek için referans havuzu olarak kullanılır.
 
 ## İşleyiş
 Low, Tekler & Cheah (2021) – An End-to-End Point of Interest (POI) Conflation Framework çalışmasından esinlenilmiştir. Bu çalışmanın önerdiği pipeline yaklaşık olarak:
@@ -53,10 +59,8 @@ Henüz birleştirilmemiş (fusion edilmemiş) kayıtların kalite durumunun beli
 Örneğin: koordinat geçerli mi, adres alanları tutarlı mı vs.
 
 ### poi_taxonomy
-Kaynak kategorilerini korumak.
-Basit ve gerekli kategori eşleştirmelerini yapmak.
-İhtiyaç duyulursa temel kategoriler atamak.
-Kapsamlı, Türkiye'ye özgü hiyerarşik taksonomi oluşturma ve sınıflandırma işini ayrı sisteme bırakmak. (Çünkü bu sorumluluk zaten bu sistemin çıktısını kullanacak, en başta bahsettiğimiz sisteme ait.)
+Conflation hattı içinde kaynak kategorilerini korumak ve eşleştirme/birleştirme için gereken temel kategori eşleştirmelerini yapmak.
+Kapsamlı, Türkiye'ye özgü nihai hiyerarşik taksonomi üretimi ve POI sınıflandırma işi bu modülde değil, kanonik veri setini tüketen **Aşama 2** katmanında yapılır.
 
 ### poi_matching
 Aynı gerçek dünya varlığına ait farklı kayıtların belirlenmesi
