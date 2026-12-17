@@ -2,6 +2,8 @@
 
 data/raw/
 data/processed/
+data/normalized/
+data/canonical/
 data/state/
 data/sources/*/generated/
 data/logs/
