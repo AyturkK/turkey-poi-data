@@ -4,24 +4,9 @@ from typing import Any
 
 from poi_acquisition.metadata import DatasetMetadata, read_metadata
 from poi_normalization.adapters import BasePOIAdapter
+from poi_normalization.canonicalization import clean_coordinates, clean_text
 from poi_normalization.models import NormalizedRecord, POIAttributes
 
-
-def _clean_text(text: str | None) -> str | None:
-    if text is None:
-        return None
-    cleaned_text = str(text).strip()
-    return cleaned_text if cleaned_text else None
-
-def _clean_coordinates(latitude: str | None, longitude: str | None) -> tuple[float, float] | tuple[None, None]:
-    try:
-        lat = float(latitude)
-        lon = float(longitude)
-        if lat < -90 or lat > 90 or lon < -180 or lon > 180:
-            return None, None
-        return lat, lon
-    except (TypeError, ValueError):
-        return None, None
 
 def _mock_solve_address(province: str | None, district: str | None) -> tuple[str | None, str | None]:
     # Use shared logic from package...
@@ -33,19 +18,17 @@ class MockHotelsAdapter(BasePOIAdapter):
         super().__init__("mock_hotels", metadata)
     
     def normalize_row(self, hotel: dict[str, Any]) -> NormalizedRecord[POIAttributes] | None:
-        hotel_id = _clean_text(hotel.get('hotel_id'))
+        hotel_id = clean_text(hotel.get('hotel_id'))
         #TODO: Decide how to handle missing hotel id: Skip, Raise or Generate
         if hotel_id is None:
             return None
         
-        name = _clean_text(hotel.get('hotel_name'))
-        province = _clean_text(hotel.get('province'))
-        district = _clean_text(hotel.get('district'))
-        star_rating = _clean_text(hotel.get('star_rating'))
-        latitude = _clean_text(hotel.get('latitude'))
-        longitude = _clean_text(hotel.get('longitude'))
+        name = clean_text(hotel.get('hotel_name'))
+        province = clean_text(hotel.get('province'))
+        district = clean_text(hotel.get('district'))
+        star_rating = clean_text(hotel.get('star_rating'))
 
-        latitude, longitude = _clean_coordinates(latitude, longitude)
+        latitude, longitude = clean_coordinates(hotel.get("latitude"), hotel.get("longitude"))
         province, district = _mock_solve_address(province, district)
 
         attributes = POIAttributes(
