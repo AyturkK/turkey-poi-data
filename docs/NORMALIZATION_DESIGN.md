@@ -13,6 +13,9 @@ Tüm normalizasyon adaptörleri ham kaydı aşağıdaki sırayla işler.
 ## Kurallar
 - Ham veri `raw_record` içinde korunur, dönüşümler onu değiştirmez.
 - (sonra eklenecek: aşama sırası esnekliği, hata/belirsizlik durumunda davranış, provenance...)
+- Ortak fonksiyonlar saf ve deterministik olur. Bunlar normalizasyon adaptörleri için birer tool niteliğinde olur. Adaptör hangi tool ne zaman çağrılacak/çağrılmayacak kararını verir.
+- Ham veriden çıkarılabilecek, bizim sistemimizin dilinde olan (yani uygun format/anlayabileceği) bilgilerin hepsini, 
+sisteme doğru şekilde adapte etmek adaptörün sorumluluğundadır. Eğer sistemimizin tanıdığı bir bilgi ham bilgide yoksa, o zaman adaptör None olarak çevirmelidir.
 
 ## Açık Sorular / TODO
-- Aşamalar BasePOIAdapter'da template method olarak mı zorunlu kılınacak?
+- Aşamalar BasePOIAdapter'da template method olarak mı zorunlu kılınacak? (muhtemelen evet)
